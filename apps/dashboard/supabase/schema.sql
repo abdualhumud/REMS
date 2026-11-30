@@ -29,7 +29,7 @@ create table if not exists public.profiles (
 
 -- Auto-create a profile row when a new user signs up
 create or replace function public.handle_new_user()
-returns trigger language plpgsql security definer as $$
+returns trigger language plpgsql security definer set search_path = public as $$
 begin
   -- Sign-up metadata is copied here because with email confirmation ON there is no
   -- session yet, so the client cannot UPDATE the profile (RLS) right after signUp().
@@ -207,6 +207,20 @@ create trigger cleaning_updated_at
   for each row execute procedure public.set_updated_at();
 
 
+-- ── admins ────────────────────────────────────────────────────
+-- Allowlist of admin user ids. RLS on with NO policies = no client access at all;
+-- rows are added only from the SQL Editor:
+--   insert into public.admins (user_id) select id from auth.users where email = 'you@example.com';
+create table if not exists public.admins (
+  user_id uuid primary key references auth.users(id) on delete cascade
+);
+alter table public.admins enable row level security;
+
+create or replace function public.is_admin()
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.admins where user_id = auth.uid());
+$$;
+
 -- ── promo_codes ────────────────────────────────────────────────
 -- Managed by super-admin only. RLS: anon can read (to validate),
 -- only service_role can write (via super-admin API route).
@@ -222,49 +236,42 @@ create table if not exists public.promo_codes (
 
 alter table public.promo_codes enable row level security;
 
--- Anyone (including anonymous) can read active promo codes to validate them
-create policy "promo_codes: public read"
-  on public.promo_codes for select
-  using (true);
+-- Codes must NOT be enumerable by customers/anon (they are discount secrets).
+-- Only admins can read/write the table; customers validate a single code via validate_promo().
+drop policy if exists "promo_codes: public read"  on public.promo_codes;
+drop policy if exists "promo_codes: auth insert"  on public.promo_codes;
+drop policy if exists "promo_codes: auth update"  on public.promo_codes;
+drop policy if exists "promo_codes: auth delete"  on public.promo_codes;
+drop policy if exists "promo_codes: admin all"    on public.promo_codes;
+create policy "promo_codes: admin all"
+  on public.promo_codes for all
+  using (public.is_admin())
+  with check (public.is_admin());
 
--- Only authenticated users (super-admin in practice) can write
-create policy "promo_codes: auth insert"
-  on public.promo_codes for insert
-  with check (auth.uid() is not null);
-
-create policy "promo_codes: auth update"
-  on public.promo_codes for update
-  using (auth.uid() is not null);
-
-create policy "promo_codes: auth delete"
-  on public.promo_codes for delete
-  using (auth.uid() is not null);
+-- Validate ONE code without exposing the table. Returns the discount % or null.
+create or replace function public.validate_promo(p_code text)
+returns int language sql stable security definer set search_path = public as $$
+  select discount from public.promo_codes
+  where code = upper(trim(p_code)) and active
+    and (expires_at is null or expires_at >= current_date)
+    and (max_uses is null or used_count < max_uses);
+$$;
+grant execute on function public.validate_promo(text) to authenticated;
+revoke execute on function public.validate_promo(text) from anon;
 
 -- Atomic increment helper — called by promo-service-db.ts redeemPromoCode()
 -- Uses SQL UPDATE so the increment is safe under concurrent requests.
 create or replace function public.increment_promo_used_count(promo_code text)
-returns void language sql security definer as $$
+returns void language sql security definer set search_path = public as $$
   update public.promo_codes
   set    used_count = used_count + 1
-  where  code = promo_code;
+  where  code = upper(trim(promo_code)) and active
+    and (max_uses is null or used_count < max_uses);
 $$;
 
--- Allow any authenticated user to call the RPC (super-admin or checkout flow)
-grant execute on function public.increment_promo_used_count(text) to authenticated, anon;
-
--- ── admins ────────────────────────────────────────────────────
--- Allowlist of admin user ids. RLS on with NO policies = no client access at all;
--- rows are added only from the SQL Editor:
---   insert into public.admins (user_id) select id from auth.users where email = 'you@example.com';
-create table if not exists public.admins (
-  user_id uuid primary key references auth.users(id) on delete cascade
-);
-alter table public.admins enable row level security;
-
-create or replace function public.is_admin()
-returns boolean language sql stable security definer set search_path = public as $$
-  select exists (select 1 from public.admins where user_id = auth.uid());
-$$;
+-- Only signed-in users (checkout flow) may call the RPC — never anon
+revoke execute on function public.increment_promo_used_count(text) from anon, public;
+grant execute on function public.increment_promo_used_count(text) to authenticated;
 
 -- ── Leads (landing page capture) ─────────────────────────────────────────
 create table if not exists public.leads (
@@ -285,7 +292,15 @@ alter table public.leads enable row level security;
 drop policy if exists "Anyone can submit a lead" on public.leads;
 create policy "Anyone can submit a lead"
   on public.leads for insert
-  with check (true);
+  with check (
+    status = 'new'
+    and char_length(name)  between 1 and 120
+    and char_length(email) between 3 and 160
+    and coalesce(char_length(phone), 0)    <= 30
+    and coalesce(char_length(business), 0) <= 160
+    and coalesce(char_length(message), 0)  <= 2000
+    and notes is null
+  );
 
 -- Only admins (rows in public.admins) can read, update, and delete leads.
 -- A plain customer account is 'authenticated' too, so auth.role() is NOT enough.
@@ -313,3 +328,13 @@ values
   ('EARLYBIRD',  30, null, null,         true),
   ('PARTNER15',  15, 200, null,          false)
 on conflict (code) do nothing;
+
+
+-- ── profiles hardening ──────────────────────────────────────────
+-- Customers may edit their contact details, but not email/id/created_at.
+-- (plan / onboarding_done are written by the checkout flow; real payment
+--  verification must be enforced server-side via a Moyasar webhook.)
+revoke update on public.profiles from authenticated;
+grant update (full_name, company_name, phone, national_id, cr_number, vat_number,
+              city, district, street, plan, promo_code, onboarding_done)
+  on public.profiles to authenticated;

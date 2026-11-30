@@ -9,9 +9,10 @@ import {
   getTransactions, getTxStatusStyle, getTxMethodIcon,
   type TransactionRecord,
 } from '@/lib/transaction-log';
+import { csvCell } from '@/lib/csv-utils';
 
 function downloadCSV(filename: string, rows: (string | number)[][]) {
-  const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+  const csv = rows.map(r => r.map(csvCell).join(',')).join('\n');
   const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
   const url  = URL.createObjectURL(blob);
   const a    = document.createElement('a');
@@ -111,9 +112,9 @@ export default function FinancialsPage() {
   const handleEmailReport = () => {
     const subject = encodeURIComponent('REMS Financial Report — February 2026');
     const body = encodeURIComponent(
-      `Dear ${OWNER.fullName},\n\nPlease find attached the REMS Financial Report for February 2026.\n\nSummary:\n• Gross Revenue: SAR ${payout.gross.toLocaleString()}\n• Net Payout: SAR ${payout.net.toLocaleString()}\n• Total Invoices: ${invoices.length}\n• Total Expenses: SAR ${totalExpenses.toLocaleString()}\n\nDownload the full CSV report from the REMS dashboard.\n\nREMS Platform`
+      `Dear ${isDemo ? OWNER.fullName : 'Owner'},\n\nPlease find attached the REMS Financial Report for February 2026.\n\nSummary:\n• Gross Revenue: SAR ${payout.gross.toLocaleString()}\n• Net Payout: SAR ${payout.net.toLocaleString()}\n• Total Invoices: ${invoices.length}\n• Total Expenses: SAR ${totalExpenses.toLocaleString()}\n\nDownload the full CSV report from the REMS dashboard.\n\nREMS Platform`
     );
-    window.location.href = `mailto:${OWNER.email}?subject=${subject}&body=${body}`;
+    window.location.href = `mailto:${isDemo ? OWNER.email : ''}?subject=${subject}&body=${body}`;
   };
 
   const categories = [

@@ -25,6 +25,7 @@ import {
 } from '@/lib/promo-service';
 import { getStagingAccountSummaries } from '@/lib/staging-auth';
 import { isSupabaseConfigured } from '@/lib/supabase';
+import { csvCell } from '@/lib/csv-utils';
 import { MONTHLY_REVENUE } from '@/lib/mock-data';
 import {
   getTransactions, clearTransactions, getTxStatusStyle, getTxMethodIcon,
@@ -1611,7 +1612,7 @@ function LeadsPanel() {
     const header = 'Timestamp,Name,Email,Phone,Business,Source,Status,Message';
     const rows = leads.map(l =>
       [l.createdAt, l.name, l.email, l.phone, l.business, l.source, l.status, l.message]
-        .map(v => `"${(v ?? '').replace(/"/g, '""')}"`)
+        .map(csvCell)
         .join(',')
     );
     const csv = [header, ...rows].join('\n');

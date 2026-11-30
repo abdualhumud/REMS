@@ -256,6 +256,20 @@ export async function submitLead(
   data: { name: string; email: string; phone: string; business: string; message: string },
   source: LeadSource,
 ): Promise<SubmitResult> {
+  const cap = (v: string, n: number) => (v ?? '').trim().slice(0, n);
+  data = {
+    name: cap(data.name, 120), email: cap(data.email, 160), phone: cap(data.phone, 30),
+    business: cap(data.business, 160), message: cap(data.message, 2000),
+  };
+  // Abuse guard: the same email submitted again within 30 s is a double-click/replay —
+  // treat it as already delivered instead of spamming every channel.
+  try {
+    const last = JSON.parse(localStorage.getItem('rems-lead-last') ?? 'null') as { e: string; t: number } | null;
+    if (last && last.e === data.email.toLowerCase() && Date.now() - last.t < 30_000) {
+      return { ok: true, channels: { localStorage: true, email: true, sheets: true, supabase: true } };
+    }
+    localStorage.setItem('rems-lead-last', JSON.stringify({ e: data.email.toLowerCase(), t: Date.now() }));
+  } catch { /* storage unavailable — skip dedupe */ }
   const lead: Lead = {
     id:        newLeadId(),
     ...data,

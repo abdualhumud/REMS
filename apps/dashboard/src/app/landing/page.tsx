@@ -529,6 +529,15 @@ function DashboardMockup() {
 // ═══════════════════════════════════════════════════════════════════════════
 function PartnerChip({ name, logoUrl, fallbackBg, fallbackFg, fallbackText }: typeof PARTNER_LIST[0]) {
   const [imgFailed, setImgFailed] = useState(false);
+  const imgRef  = useRef<HTMLImageElement>(null);
+  const mounted = useRef(false);
+  // Only react to image errors AFTER hydration. A logo that fails earlier (ad-blocker,
+  // slow/blocked network) used to swap the DOM mid-hydration → React errors #418/#423/#425.
+  useEffect(() => {
+    mounted.current = true;
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth === 0) setImgFailed(true);
+  }, []);
   return (
     <div
       className="partner-logo-card flex items-center gap-2.5 px-4 py-3 rounded-xl select-none"
@@ -545,7 +554,8 @@ function PartnerChip({ name, logoUrl, fallbackBg, fallbackFg, fallbackText }: ty
           width={24}
           height={24}
           className="object-contain rounded-sm"
-          onError={() => setImgFailed(true)}
+          ref={imgRef}
+          onError={() => { if (mounted.current) setImgFailed(true); }}
           style={{ filter:'brightness(0) invert(1) opacity(0.8)' }}
         />
       ) : (
@@ -862,7 +872,9 @@ export default function LandingPage() {
       )}
 
       {/* ── Premium Design System ───────────────────────────────────────── */}
-      <style>{`
+      {/* Static CSS (no user input). Injected raw because React HTML-escapes quotes inside <style> text,
+          which broke `content:""` rules and caused hydration errors #418/#425. */}
+      <style dangerouslySetInnerHTML={{ __html: `
         /* ── Keyframes ── */
         @keyframes floatY {
           0%,100% { transform: translateY(0px); }
@@ -954,7 +966,7 @@ export default function LandingPage() {
           overflow: hidden;
         }
         .feature-card::before {
-          content:'';
+          content:"";
           position:absolute;
           inset:0;
           background:linear-gradient(135deg,rgba(255,255,255,0.03),transparent);
@@ -1002,7 +1014,7 @@ export default function LandingPage() {
         .ticker-wrap { overflow:hidden; mask-image:linear-gradient(to right,transparent,black 10%,black 90%,transparent); }
         .ticker-inner { display:flex; animation:ticker 36s linear infinite; width:max-content; }
         .ticker-inner:hover { animation-play-state:paused; }
-      `}</style>
+      ` }} />
 
       {/* ═══════════════════════════════════════════════════════════════════
           NAVIGATION

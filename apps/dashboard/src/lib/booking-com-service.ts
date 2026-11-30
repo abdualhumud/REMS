@@ -16,6 +16,8 @@
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
+import { xml as xmlEsc } from '@/lib/xml-utils';
+
 export interface BookingComCredentials {
   /** OAuth Client ID — from Connectivity Portal machine account */
   clientId: string;
@@ -192,8 +194,8 @@ export function buildAvailNotifXml(block: AvailabilityBlock): string {
   TimeStamp="${new Date().toISOString()}"
   Target="Production"
   Version="2.001">
-  <AvailStatusMessages HotelCode="${block.hotelId}">
-    <AvailStatusMessage BookingLimit="${block.count}">
+  <AvailStatusMessages HotelCode="${xmlEsc(block.hotelId)}">
+    <AvailStatusMessage BookingLimit="${xmlEsc(block.count)}">
       <StatusApplicationControl
         Start="${block.dateFrom}"
         End="${block.dateTo}"
@@ -221,7 +223,7 @@ export function buildRatePlanNotifXml(rate: RatePlan): string {
   TimeStamp="${new Date().toISOString()}"
   Target="Production"
   Version="2.001">
-  <RatePlans HotelCode="${rate.hotelId}">
+  <RatePlans HotelCode="${xmlEsc(rate.hotelId)}">
     <RatePlan
       RatePlanCode="${rate.ratePlanCode}"
       Start="${rate.dateFrom}"
@@ -229,7 +231,7 @@ export function buildRatePlanNotifXml(rate: RatePlan): string {
       CurrencyCode="${rate.currencyCode}"
       ${rate.minStay != null ? `MinStay="${rate.minStay}"` : ''}>
       <Rates>
-        <Rate InvTypeCode="${rate.roomTypeId}">
+        <Rate InvTypeCode="${xmlEsc(rate.roomTypeId)}">
           <BaseByGuestAmts>
             <BaseByGuestAmt
               AmountBeforeTax="${rate.amountBeforeTax}"
@@ -260,7 +262,7 @@ export function buildReadReservationsXml(
   Target="Production"
   Version="2.001">
   <ReadRequests>
-    <HotelReadRequest HotelCode="${hotelId}">
+    <HotelReadRequest HotelCode="${xmlEsc(hotelId)}">
       <SelectionCriteria
         SelectionType="Undelivered"
         Start="${afterTimestamp}"
@@ -290,11 +292,11 @@ export function buildReservationAckXml(
   ResStatus="Commit">
   <HotelReservations>
     <HotelReservation>
-      <UniqueID Type="14" ID="${channelBookingId}"   ID_Context="Booking.com" />
-      <UniqueID Type="14" ID="${internalBookingId}"  ID_Context="REMS" />
+      <UniqueID Type="14" ID="${xmlEsc(channelBookingId)}"   ID_Context="Booking.com" />
+      <UniqueID Type="14" ID="${xmlEsc(internalBookingId)}"  ID_Context="REMS" />
       <ResGlobalInfo>
         <HotelReservationIDs>
-          <HotelReservationID ResID_Source="${hotelId}" ResID_Type="3" />
+          <HotelReservationID ResID_Source="${xmlEsc(hotelId)}" ResID_Type="3" />
         </HotelReservationIDs>
       </ResGlobalInfo>
     </HotelReservation>

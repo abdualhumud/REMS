@@ -6,6 +6,7 @@ import { useLang } from '@/lib/language-context';
 import { useMode } from '@/lib/mode-context';
 import { validatePromoCode, redeemPromoCode, type PromoValidationResult } from '@/lib/promo-service';
 import MoyasarCheckout from './MoyasarCheckout';
+import { hashPassword, verifyPassword } from '@/lib/crypto-utils';
 import { createTransaction } from '@/lib/transaction-log';
 import { STAGING_MOYASAR_TEST_KEY, type MoyasarPayment } from '@/lib/moyasar-service';
 import { isSupabaseConfigured } from '@/lib/supabase';
@@ -190,8 +191,23 @@ export default function OnboardingPage({
         setLoginLoading(false);
         return;
       }
-      const saved = JSON.parse(raw) as { email: string; passwordB64: string };
-      if (saved.email !== loginEmail || atob(saved.passwordB64) !== loginPassword) {
+      const saved = JSON.parse(raw) as {
+        email: string; passwordB64?: string; passwordHash?: string; passwordSalt?: string;
+      };
+      const emailOk = saved.email === loginEmail;
+      let passOk = false;
+      if (saved.passwordHash && saved.passwordSalt) {
+        passOk = await verifyPassword(loginPassword, saved.passwordSalt, saved.passwordHash);
+      } else if (saved.passwordB64) {
+        // Legacy reversible record — accept once, then upgrade to a salted PBKDF2 hash.
+        passOk = emailOk && atob(saved.passwordB64) === loginPassword;
+        if (passOk) {
+          const { salt, hash } = await hashPassword(loginPassword);
+          const { passwordB64: _legacy, ...rest } = saved; void _legacy;
+          localStorage.setItem('rems-prod-account', JSON.stringify({ ...rest, passwordSalt: salt, passwordHash: hash }));
+        }
+      }
+      if (!emailOk || !passOk) {
         setLoginError(o.loginInvalid ?? 'Invalid email or password');
         setLoginLoading(false);
         return;
@@ -269,16 +285,17 @@ export default function OnboardingPage({
   const handleNext = () => {
     setTouched(true);
     if (!canGoNext) return;
-    /* Save account credentials to localStorage ONLY when Supabase is not configured */
+    /* Save account credentials to localStorage ONLY when Supabase is not configured.
+       The password is stored as a salted PBKDF2 hash — never reversible. */
     if (step === 2 && (step2Valid || isStaging) && form.email && form.password && !isSupabaseConfigured()) {
-      try {
-        localStorage.setItem('rems-prod-account', JSON.stringify({
-          email:       form.email,
-          username:    form.username,
-          passwordB64: btoa(form.password),
-          name:        form.ownerName,
-        }));
-      } catch { /* quota */ }
+      const { email, username, ownerName, password } = form;
+      void hashPassword(password).then(({ salt, hash }) => {
+        try {
+          localStorage.setItem('rems-prod-account', JSON.stringify({
+            email, username, name: ownerName, passwordSalt: salt, passwordHash: hash,
+          }));
+        } catch { /* quota */ }
+      });
     }
     if (step < totalSteps) { setStep(s => (s + 1) as Step); setTouched(false); }
     else if (showPayment && paySubStep === 'summary') {

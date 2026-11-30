@@ -22,6 +22,8 @@
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
+import { xml as xmlEsc } from '@/lib/xml-utils';
+
 export interface ExpediaCredentials {
   username:  string;   // EQC API username from Expedia Partner Central
   password:  string;   // EQC API password
@@ -155,19 +157,19 @@ export function buildAvailabilityUpdateXml(req: ExpediaBlockRequest): string {
   const count      = req.available ? (req.count ?? 1) : 0;
 
   return `<?xml version="1.0" encoding="UTF-8"?>
-<AvailRateUpdateRQ xmlns="${EQC_NAMESPACE}">
-  <Authentication username="${req.credentials.username}" password="${req.credentials.password}"/>
-  <Hotel id="${req.credentials.hotelId}"/>
+<AvailRateUpdateRQ xmlns="${xmlEsc(EQC_NAMESPACE)}">
+  <Authentication username="${xmlEsc(req.credentials.username)}" password="${xmlEsc(req.credentials.password)}"/>
+  <Hotel id="${xmlEsc(req.credentials.hotelId)}"/>
   <AvailRateUpdate>
-    <DateRange from="${req.dateFrom}" to="${req.dateTo}"/>
-    <RoomType id="${req.roomTypeId}" closed="${req.available ? 'false' : 'true'}">
-      <Inventory totalInventoryAvailable="${count}"/>
-      <RatePlan id="${req.ratePlanId}" status="${status}">
+    <DateRange from="${xmlEsc(req.dateFrom)}" to="${xmlEsc(req.dateTo)}"/>
+    <RoomType id="${xmlEsc(req.roomTypeId)}" closed="${xmlEsc(req.available ? 'false' : 'true')}">
+      <Inventory totalInventoryAvailable="${xmlEsc(count)}"/>
+      <RatePlan id="${xmlEsc(req.ratePlanId)}" status="${xmlEsc(status)}">
         <Availability>
           <Status>
             <StatusApplicationControl Mon="true" Tue="true" Wed="true"
               Thu="true" Fri="true" Sat="true" Sun="true"/>
-            <OpenStatus>${status}</OpenStatus>
+            <OpenStatus>${xmlEsc(status)}</OpenStatus>
           </Status>
         </Availability>
       </RatePlan>
@@ -191,15 +193,15 @@ export function buildRateUpdateXml(req: ExpediaRateRequest): string {
     : '';
 
   return `<?xml version="1.0" encoding="UTF-8"?>
-<AvailRateUpdateRQ xmlns="${EQC_NAMESPACE}">
-  <Authentication username="${req.credentials.username}" password="${req.credentials.password}"/>
-  <Hotel id="${req.credentials.hotelId}"/>
+<AvailRateUpdateRQ xmlns="${xmlEsc(EQC_NAMESPACE)}">
+  <Authentication username="${xmlEsc(req.credentials.username)}" password="${xmlEsc(req.credentials.password)}"/>
+  <Hotel id="${xmlEsc(req.credentials.hotelId)}"/>
   <AvailRateUpdate>
-    <DateRange from="${req.dateFrom}" to="${req.dateTo}"/>
-    <RoomType id="${req.roomTypeId}">
-      <RatePlan id="${req.ratePlanId}" status="Open">
+    <DateRange from="${xmlEsc(req.dateFrom)}" to="${xmlEsc(req.dateTo)}"/>
+    <RoomType id="${xmlEsc(req.roomTypeId)}">
+      <RatePlan id="${xmlEsc(req.ratePlanId)}" status="Open">
         <Rate currency="SAR">
-          <BaseRate amount="${req.nightlyRate.toFixed(2)}"/>${minStayNode}${maxStayNode}
+          <BaseRate amount="${xmlEsc(req.nightlyRate.toFixed(2))}"/>${xmlEsc(minStayNode)}${xmlEsc(maxStayNode)}
         </Rate>
       </RatePlan>
     </RoomType>
@@ -222,8 +224,8 @@ export function buildBookingRetrievalXml(
     : '';
   return `<?xml version="1.0" encoding="UTF-8"?>
 <BookingRetrievalRQ xmlns="http://www.expedia.com/EQC/BR/2014/01">
-  <Authentication username="${credentials.username}" password="${credentials.password}"/>
-  <Hotel id="${credentials.hotelId}"/>${sinceNode}
+  <Authentication username="${xmlEsc(credentials.username)}" password="${xmlEsc(credentials.password)}"/>
+  <Hotel id="${xmlEsc(credentials.hotelId)}"/>${xmlEsc(sinceNode)}
   <ReservationStatusFilter status="pending,confirmed,modified"/>
 </BookingRetrievalRQ>`;
 }
@@ -241,10 +243,10 @@ export function buildBookingAckXml(
 ): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <BookingConfirmRQ xmlns="http://www.expedia.com/EQC/BC/2014/01">
-  <Authentication username="${credentials.username}" password="${credentials.password}"/>
-  <Hotel id="${credentials.hotelId}"/>
+  <Authentication username="${xmlEsc(credentials.username)}" password="${xmlEsc(credentials.password)}"/>
+  <Hotel id="${xmlEsc(credentials.hotelId)}"/>
   <BookingConfirmNumbers>
-    <BookingConfirmNumber bookingId="${expediaBookingId}"
+    <BookingConfirmNumber bookingId="${xmlEsc(expediaBookingId)}"
       bookingType="Book"
       confirmNumber="${internalId}"
       confirmTime="${new Date().toISOString()}"/>
@@ -327,7 +329,7 @@ export async function pingExpediaEqc(
 ): Promise<void> {
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <PingRQ xmlns="http://www.expedia.com/EQC/Ping/2014/01">
-  <Authentication username="${credentials.username}" password="${credentials.password}"/>
+  <Authentication username="${xmlEsc(credentials.username)}" password="${xmlEsc(credentials.password)}"/>
 </PingRQ>`;
   await eqcPost('ping', credentials, xml, fetchFn);
 }

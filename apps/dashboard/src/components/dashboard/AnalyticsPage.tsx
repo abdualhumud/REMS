@@ -10,6 +10,7 @@ import { MONTHLY_REVENUE, CHANNEL_BREAKDOWN, DAILY_OCCUPANCY } from '@/lib/mock-
 import { useLang } from '@/lib/language-context';
 import { useMode } from '@/lib/mode-context';
 import { useBookings } from '@/lib/hooks/useBookings';
+import { csvCell } from '@/lib/csv-utils';
 
 // Demo-only hardcoded property performance
 const DEMO_PROPS = [
@@ -51,7 +52,7 @@ const Tip = ({ active, payload, label }: any) => {
 };
 
 function downloadCSV(filename: string, rows: (string | number)[][]) {
-  const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+  const csv = rows.map(r => r.map(csvCell).join(',')).join('\n');
   const blob = new Blob(['\uFEFF' + csv, ], { type: 'text/csv;charset=utf-8;' });
   const url  = URL.createObjectURL(blob);
   const a    = document.createElement('a');
