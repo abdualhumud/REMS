@@ -2286,6 +2286,7 @@ Then run the updated `schema.sql` (BILLING section) in the SQL editor. `sk_*` li
 - `promo_codes`: admin-only table; customers use `validate_promo(code)` RPC. `increment_promo_used_count` is callable by `authenticated` only.
 - `profiles`: owner read/update; `handle_new_user` trigger copies `company_name / plan / promo_code` from sign-up metadata (no session exists yet when email confirmation is ON, so a client UPDATE would be blocked by RLS).
 - **Billing columns are server-owned.** `plan`, `promo_code`, `onboarding_done`, `subscription_status`, `paid_until`, `trial_ends_at` can NOT be written by the client (column grants revoked). They are set only by the `moyasar-webhook` Edge Function (service role) or the `start_trial()` RPC. `units` INSERT additionally requires `has_active_subscription()`. See *Moyasar Webhook* below.
+- **Locked out after the billing change?** Run `apps/dashboard/supabase/fix-my-account.sql` (diagnose → repair → verify) in the SQL editor; it sets onboarding/plan/active subscription and adds you to `admins`.
 - `schema.sql`: functions use `create or replace`; most newer policies use `drop policy if exists`. Define a function (and the columns it reads) BEFORE any policy that references it — e.g. `has_active_subscription()` is created in the BILLING section, so the final `units` insert policy is (re)created at the very end of the file.
 
 ---
