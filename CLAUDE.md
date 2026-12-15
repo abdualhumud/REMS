@@ -1546,7 +1546,7 @@ Plain Node.js ES module — no external test framework, no TypeScript transpiler
 node apps/dashboard/tests/test-integration.mjs
 ```
 
-**Current coverage: 99 tests across 13 suites** (adds Agoda, Expedia EQC, 5-channel race, localStorage persistence)
+**Current coverage: 99 tests across 13 suites** (`test-integration.mjs`) **+ 20 webhook logic tests** (`node apps/dashboard/tests/test-webhook.mjs`, needs Node ≥ 22.18) (adds Agoda, Expedia EQC, 5-channel race, localStorage persistence)
 
 | Suite | Tests | What's covered |
 |---|---|---|
@@ -2234,6 +2234,35 @@ interface LetterCell {
 
 ---
 
+## Moyasar Webhook (server-verified payments)
+
+**Files:** `apps/dashboard/supabase/functions/moyasar-webhook/index.ts` (Deno Edge Function), `supabase/functions/_shared/billing.ts` (pure logic, unit-tested by `tests/test-webhook.mjs`), BILLING section of `supabase/schema.sql`.
+
+```
+Moyasar.js (metadata: user_id, plan, promo_code) ──► payment
+Moyasar ──POST──► /functions/v1/moyasar-webhook   { type, secret_token, data:{id} }
+   1. constant-time check of secret_token (MOYASAR_WEBHOOK_SECRET)
+   2. GET api.moyasar.com/v1/payments/{id}  (secret key)  ← authoritative; body is never trusted
+   3. price = plan_prices[plan]; discount = validate_promo_service(code); amount must be ≥ expected (halalas), currency SAR, status paid
+   4. insert into payments (PK = moyasar id)  → replay/duplicate = no-op (idempotent)
+   5. profiles: plan, onboarding_done, subscription_status='active', paid_until = max(now, paid_until)+30d ; promo counter +1
+   refunded / voided → subscription_status='canceled'
+```
+
+**Deploy (one-time, outside CI):**
+```bash
+supabase functions deploy moyasar-webhook --no-verify-jwt
+supabase secrets set MOYASAR_SECRET_KEY=sk_live_...   MOYASAR_WEBHOOK_SECRET=<long random>
+# Moyasar dashboard → Webhooks: https://<project-ref>.functions.supabase.co/moyasar-webhook
+#   shared secret = MOYASAR_WEBHOOK_SECRET; events: payment_paid, payment_failed, payment_refunded, payment_voided
+```
+Then run the updated `schema.sql` (BILLING section) in the SQL editor. `sk_*` lives ONLY in Supabase secrets.
+
+**Rules:** change plan prices in `public.plan_prices` (not only in `i18n.ts`) — the webhook rejects payments below the server price. Returns 200 for permanently-bad payments (so Moyasar stops retrying) and 5xx only for transient failures. Recurring renewals are not automatic yet: `paid_until` extends by 30 days per successful payment.
+**Untested here:** the Deno handler itself (no Deno in CI/sandbox) — verify with a Moyasar test-mode payment after deploying.
+
+---
+
 ## Security Model & Hardening (audit 2026-12)
 
 **Principle:** the app is a static export — there is no server. Real security lives in **Supabase RLS** and in the payment provider's webhook, never in client code.
@@ -2256,8 +2285,8 @@ interface LetterCell {
 - `leads`: anon may INSERT only (length/status checked in the policy); SELECT/UPDATE/DELETE → `is_admin()` only. "Authenticated" is NOT enough — every customer is authenticated.
 - `promo_codes`: admin-only table; customers use `validate_promo(code)` RPC. `increment_promo_used_count` is callable by `authenticated` only.
 - `profiles`: owner read/update; `handle_new_user` trigger copies `company_name / plan / promo_code` from sign-up metadata (no session exists yet when email confirmation is ON, so a client UPDATE would be blocked by RLS).
-- **Known limit:** `plan` / `onboarding_done` are client-writable. Closing this requires a Moyasar webhook (Edge Function) that sets them after a verified payment.
-- `schema.sql` is re-runnable (`create or replace`, `drop policy if exists`). Define `is_admin()` BEFORE any policy that uses it.
+- **Billing columns are server-owned.** `plan`, `promo_code`, `onboarding_done`, `subscription_status`, `paid_until`, `trial_ends_at` can NOT be written by the client (column grants revoked). They are set only by the `moyasar-webhook` Edge Function (service role) or the `start_trial()` RPC. `units` INSERT additionally requires `has_active_subscription()`. See *Moyasar Webhook* below.
+- `schema.sql`: functions use `create or replace`; most newer policies use `drop policy if exists`. Define a function (and the columns it reads) BEFORE any policy that references it — e.g. `has_active_subscription()` is created in the BILLING section, so the final `units` insert policy is (re)created at the very end of the file.
 
 ---
 
@@ -2272,7 +2301,7 @@ Production: /        → Step 1 Business → Step 2 Profile → Step 3 Plan + Pa
 - **Draft persistence:** `rems-onboarding-draft` (password never stored), cleared on completion.
 - **Payment:** staging → simulated card form (any card; number ending `0000` fails). **Production never shows the simulated form** — without a `pk_*` key it shows "payment gateway unavailable". Key sources: `NEXT_PUBLIC_MOYASAR_PUBLISHABLE_KEY` (build-time, required for customers) or `localStorage['rems-moyasar-key']`.
 - **Promo redemption** happens once, in `handleCheckoutSuccess` (payment confirmed) — not on Apply, not on "Enter Dashboard".
-- **Completion:** `completeOnboarding(userId, plan, promoCode)` persists the paid plan + promo (Supabase `profiles`, or `updateStagingUserPlan`). If the DB write fails a local fallback `rems-onboarding-done-<id>` prevents re-onboarding a paid user.
+- **Completion (Supabase):** Staging → `startTrial()` RPC (server-clocked 14 days). Production → the client sends `user_id` / `plan` / `promo_code` as Moyasar metadata, then `waitForActivation()` polls `profiles.onboarding_done` until the webhook flips it (30 s timeout → "activating, refresh shortly" notice). Without Supabase (localStorage fallback) `updateStagingUserPlan` is used.
 - Auth-gate copy is environment-specific: production uses `t.auth.prod*` ("Login to your account" / "Register"); the free trial exists **only** on `/staging/`.
 - Sidebar/TopBar show the real owner (`ownerName` prop); only demo shows the sample owner.
 

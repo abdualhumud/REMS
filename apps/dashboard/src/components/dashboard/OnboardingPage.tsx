@@ -66,6 +66,8 @@ interface Props {
   initialEmail?: string;
   /** hasAccount: user already registered (auth gate) — skip username/password and lock the email. */
   hasAccount?: boolean;
+  /** userId: authenticated user's id — sent as Moyasar metadata so the webhook knows whom to activate. */
+  userId?: string;
 }
 
 export default function OnboardingPage({
@@ -75,6 +77,7 @@ export default function OnboardingPage({
   initialName,
   initialEmail,
   hasAccount = false,
+  userId,
 }: Props) {
   // Wipe the persisted draft as soon as the wizard successfully exits —
   // every onComplete code path goes through this wrapper.
@@ -856,7 +859,7 @@ export default function OnboardingPage({
                     <MoyasarCheckout
                       amountSAR={discounted}
                       description={`REMS ${selectedPlan} — Monthly Subscription`}
-                      metadata={{ plan: selectedPlan, promo_code: promoApplied }}
+                      metadata={{ plan: selectedPlan, promo_code: promoApplied, ...(userId ? { user_id: userId } : {}) }}
                       onSuccess={handleCheckoutSuccess}
                       onFail={handleCheckoutFail}
                       onBack={() => setPaySubStep('summary')}

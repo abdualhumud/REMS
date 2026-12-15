@@ -290,7 +290,7 @@ RETURNING version;
 - [x] All XML request builders escape interpolated values; all CSV exports neutralise formula injection
 - [x] CSP, `frame-ancestors 'none'`, HSTS, nosniff, Referrer/Permissions-Policy (Vercel `vercel.json`)
 - [x] Lead capture: length caps (client + DB policy), duplicate-submit guard
-- [ ] Server-side payment verification (Moyasar webhook → Edge Function that sets `plan`/`onboarding_done`) — required before trusting client-reported payments
+- [x] Server-side payment verification: Moyasar webhook (Supabase Edge Function) re-fetches the payment, checks amount vs `plan_prices`, activates the subscription idempotently; clients cannot write billing columns
 - [ ] Replace the client-held Sheets HMAC secret (`NEXT_PUBLIC_*` is public) with a server-side relay
 
 ---

@@ -31,16 +31,15 @@ create table if not exists public.profiles (
 create or replace function public.handle_new_user()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
-  -- Sign-up metadata is copied here because with email confirmation ON there is no
-  -- session yet, so the client cannot UPDATE the profile (RLS) right after signUp().
-  insert into public.profiles (id, email, full_name, company_name, plan, promo_code)
+  -- Only descriptive metadata is copied (with email confirmation ON there is no session
+  -- yet, so the client cannot UPDATE the profile). plan / promo / subscription are NEVER
+  -- taken from client-controlled metadata — the payment webhook sets them.
+  insert into public.profiles (id, email, full_name, company_name)
   values (
     new.id,
     new.email,
     coalesce(new.raw_user_meta_data->>'full_name', ''),
-    nullif(new.raw_user_meta_data->>'company_name', ''),
-    coalesce(nullif(lower(new.raw_user_meta_data->>'plan'), ''), 'basic'),
-    nullif(new.raw_user_meta_data->>'promo_code', '')
+    nullif(new.raw_user_meta_data->>'company_name', '')
   );
   return new;
 end;
@@ -105,7 +104,7 @@ create policy "units: owner read"
 
 create policy "units: owner insert"
   on public.units for insert
-  with check (auth.uid() = owner_id);
+  with check (auth.uid() = owner_id);   -- tightened to require an active subscription in the BILLING section below
 
 create policy "units: owner update"
   on public.units for update
@@ -330,11 +329,106 @@ values
 on conflict (code) do nothing;
 
 
--- ── profiles hardening ──────────────────────────────────────────
--- Customers may edit their contact details, but not email/id/created_at.
--- (plan / onboarding_done are written by the checkout flow; real payment
---  verification must be enforced server-side via a Moyasar webhook.)
+-- ═══════════════════════════════════════════════════════════════
+-- BILLING — server-verified subscriptions (Moyasar webhook)
+-- ═══════════════════════════════════════════════════════════════
+-- Flow: client pays with Moyasar.js (metadata: user_id, plan, promo_code) →
+--       Moyasar calls the `moyasar-webhook` Edge Function → function re-fetches the payment
+--       from Moyasar, checks amount vs plan_prices (+ promo), then (service role) activates.
+-- Clients can NOT write plan / onboarding_done / subscription_* any more.
+
+alter table public.profiles
+  add column if not exists subscription_status text not null default 'none'
+    check (subscription_status in ('none','trial','active','canceled')),
+  add column if not exists paid_until     timestamptz,
+  add column if not exists trial_ends_at  timestamptz;
+
+-- Authoritative plan prices (SAR / month). Readable by everyone, writable by nobody (service role only).
+create table if not exists public.plan_prices (
+  plan      text primary key,
+  price_sar int  not null check (price_sar > 0)
+);
+alter table public.plan_prices enable row level security;
+drop policy if exists "plan_prices: public read" on public.plan_prices;
+create policy "plan_prices: public read" on public.plan_prices for select using (true);
+insert into public.plan_prices (plan, price_sar) values ('basic',149), ('pro',349), ('enterprise',799)
+  on conflict (plan) do update set price_sar = excluded.price_sar;
+
+-- Payment ledger (idempotency key = Moyasar payment id). Owners can read their own rows.
+create table if not exists public.payments (
+  moyasar_id      text primary key,
+  user_id         uuid not null references auth.users(id) on delete cascade,
+  status          text not null,
+  plan            text,
+  amount_halalas  int,
+  promo_code      text,
+  created_at      timestamptz not null default now()
+);
+alter table public.payments enable row level security;
+drop policy if exists "payments: owner read" on public.payments;
+create policy "payments: owner read" on public.payments for select using (auth.uid() = user_id);
+drop policy if exists "payments: admin read" on public.payments;
+create policy "payments: admin read" on public.payments for select using (public.is_admin());
+
+-- Customers may edit contact details only. Billing columns are server-owned.
 revoke update on public.profiles from authenticated;
 grant update (full_name, company_name, phone, national_id, cr_number, vat_number,
-              city, district, street, plan, promo_code, onboarding_done)
+              city, district, street)
   on public.profiles to authenticated;
+
+-- Is the current user entitled to use the product right now?
+create or replace function public.has_active_subscription()
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.profiles p
+    where p.id = auth.uid()
+      and ( (p.subscription_status = 'active' and p.paid_until   > now())
+         or (p.subscription_status = 'trial'  and p.trial_ends_at > now()) )
+  );
+$$;
+grant execute on function public.has_active_subscription() to authenticated;
+
+-- Free trial (Staging). Server-clocked, one-time, can't be extended or repeated.
+create or replace function public.start_trial()
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  update public.profiles
+     set subscription_status = 'trial',
+         trial_ends_at       = now() + interval '14 days',
+         onboarding_done     = true
+   where id = auth.uid() and subscription_status = 'none';
+end;
+$$;
+revoke execute on function public.start_trial() from anon, public;
+grant  execute on function public.start_trial() to authenticated;
+
+-- Service-role-only helpers used by the webhook.
+create or replace function public.validate_promo_service(p_code text)
+returns int language sql stable security definer set search_path = public as $$
+  select discount from public.promo_codes
+  where code = upper(trim(p_code)) and active
+    and (expires_at is null or expires_at >= current_date)
+    and (max_uses is null or used_count < max_uses);
+$$;
+create or replace function public.increment_promo_used_count_service(promo_code text)
+returns void language sql security definer set search_path = public as $$
+  update public.promo_codes set used_count = used_count + 1
+  where code = upper(trim(promo_code)) and active and (max_uses is null or used_count < max_uses);
+$$;
+revoke execute on function public.validate_promo_service(text)              from anon, authenticated, public;
+revoke execute on function public.increment_promo_used_count_service(text)  from anon, authenticated, public;
+grant  execute on function public.validate_promo_service(text)              to service_role;
+grant  execute on function public.increment_promo_used_count_service(text)  to service_role;
+-- The old client-callable counter let any customer burn a code's quota.
+revoke execute on function public.increment_promo_used_count(text) from authenticated;
+
+-- One-time backfill for accounts created before billing existed: give them a 14-day trial.
+update public.profiles
+   set subscription_status = 'trial', trial_ends_at = now() + interval '14 days'
+ where subscription_status = 'none' and onboarding_done;
+
+-- Adding properties requires an active subscription or trial (defined above, so it can be referenced here).
+drop policy if exists "units: owner insert" on public.units;
+create policy "units: owner insert"
+  on public.units for insert
+  with check (auth.uid() = owner_id and public.has_active_subscription());

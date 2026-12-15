@@ -24,7 +24,7 @@ import {
 import { isSupabaseConfigured } from '@/lib/supabase';
 import {
   loginUser, registerUser, logoutUser, getCurrentAuthUser, onAuthStateChange,
-  completeOnboarding as dbCompleteOnboarding, type AuthUser,
+  startTrial, waitForActivation, type AuthUser,
 } from '@/lib/db/auth-service';
 import { getUnitCount } from '@/lib/db/units-service';
 import Sidebar        from '@/components/layout/Sidebar';
@@ -415,7 +415,7 @@ export default function AppShell() {
       getCurrentAuthUser().then(user => {
         if (user) {
           setStagingUser({ id: user.id, email: user.email, name: user.fullName, companyName: user.companyName } as unknown as StagingUser);
-          if (!user.onboardingDone && !localStorage.getItem(`rems-onboarding-done-${user.id}`)) setShowOnboarding(true);
+          if (!user.onboardingDone) setShowOnboarding(true);
           // Check unit count so StagingEmptyGate shows correctly
           getUnitCount().then(n => setHasUnits(n > 0));
         } else {
@@ -428,7 +428,7 @@ export default function AppShell() {
       const unsub = onAuthStateChange(user => {
         if (!user) { setStagingUser(null); setHasUnits(null); setStagingChecked(true); return; }
         setStagingUser({ id: user.id, email: user.email, name: user.fullName, companyName: user.companyName } as unknown as StagingUser);
-        if (!user.onboardingDone && !localStorage.getItem(`rems-onboarding-done-${user.id}`)) setShowOnboarding(true);
+        if (!user.onboardingDone) setShowOnboarding(true);
         getUnitCount().then(n => setHasUnits(n > 0));
       });
       return unsub;
@@ -478,11 +478,17 @@ export default function AppShell() {
     if (isSupabaseConfigured() && stagingUser) {
       // Mark onboarding done in Supabase
       const uid = stagingUser.id;
-      dbCompleteOnboarding(uid, plan, promoCode).catch(() => {
-        // Payment already succeeded — don't force the owner through onboarding again
-        // if the profile write failed; remember completion locally as a fallback.
-        try { localStorage.setItem(`rems-onboarding-done-${uid}`, '1'); } catch { /* noop */ }
-      });
+      if (isStaging) {
+        // Trial: server starts a 14-day trial (can't be written from the client).
+        startTrial().catch(() => {/* surfaced on next load: onboarding_done stays false */});
+      } else {
+        // Paid: the Moyasar webhook activates the account server-side — wait for it.
+        waitForActivation(uid).then(ok => {
+          if (!ok) window.alert(lang === 'ar'
+            ? 'استلمنا دفعتك وجارٍ تفعيل الحساب. حدّث الصفحة بعد لحظات.'
+            : 'Payment received — your account is being activated. Please refresh in a moment.');
+        });
+      }
     } else if (isStaging && stagingUser) {
       localStorage.setItem(stagingOnboardingKey(stagingUser.id), '1');
       if (plan) updateStagingUserPlan(stagingUser.id, plan, promoCode ?? '');
@@ -592,6 +598,7 @@ export default function AppShell() {
         initialName={stagingUser?.name ?? ''}
         initialEmail={stagingUser?.email ?? ''}
         hasAccount={!!stagingUser}
+        userId={stagingUser?.id}
       />
     );
   }

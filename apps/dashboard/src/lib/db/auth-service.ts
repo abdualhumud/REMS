@@ -59,7 +59,8 @@ export async function registerUser(
     email,
     password,
     options: {
-      data: { full_name: fullName, company_name: companyName, plan, promo_code: promoCode || '' },
+      // Descriptive only — plan / promo / subscription are set server-side (payment webhook).
+      data: { full_name: fullName, company_name: companyName },
       // Tell Supabase where to redirect after email confirmation.
       // Falls back to the current page URL so it works on all hosts
       // (localhost, GitHub Pages, Vercel).
@@ -83,14 +84,9 @@ export async function registerUser(
     return { ok: false, error: 'Registration failed — please try again.' };
   }
 
-  // company_name / plan / promo_code are stored by the DB trigger from the sign-up metadata
-  // above, so they survive even when email confirmation means there is no session yet.
-  // With an immediate session, also patch the row for databases still on the old trigger.
-  if (data.session) {
-    await (supabase.from('profiles') as ReturnType<typeof supabase.from>)
-      .update({ company_name: companyName, plan, promo_code: promoCode || null })
-      .eq('id', data.user.id);
-  }
+  // company_name is stored by the DB trigger from the sign-up metadata above.
+  // plan / promo are intentionally NOT written here: billing columns are server-owned.
+  void plan; void promoCode;
 
   // When email confirmation is required, data.session is null.
   // Return pendingVerification so the UI can show a "check inbox" screen.
@@ -178,20 +174,27 @@ export async function updateProfile(
 /**
  * Mark onboarding as complete for a user.
  */
-export async function completeOnboarding(
-  userId: string,
-  plan?: string,
-  promoCode?: string,
-): Promise<void> {
-  // Persist the plan the owner actually paid for, together with the done flag.
-  const patch: Record<string, unknown> = { onboarding_done: true };
-  if (plan) patch.plan = plan;
-  if (promoCode) patch.promo_code = promoCode;
-  const { error } = await (supabase.from('profiles') as ReturnType<typeof supabase.from>)
-    .update(patch)
-    .eq('id', userId);
-  // supabase-js resolves (never rejects) on DB errors — surface it so callers can react.
+/**
+ * Free trial (Staging): server-clocked 14 days, one-time. The client can no longer write
+ * plan / onboarding_done / subscription_* directly (column grants revoked) — see schema.sql.
+ */
+export async function startTrial(): Promise<void> {
+  const { error } = await (supabase.rpc as unknown as (fn: string) => Promise<{ error: { message: string } | null }>)('start_trial');
   if (error) throw new Error(error.message);
+}
+
+/**
+ * Paid signup (Production): the Moyasar webhook activates the account server-side.
+ * Poll the profile until it flips to onboarding_done. Resolves true when activated.
+ */
+export async function waitForActivation(userId: string, timeoutMs = 30_000, intervalMs = 1_500): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const p = await getProfile(userId);
+    if (p?.onboardingDone) return true;
+    await new Promise(r => setTimeout(r, intervalMs));
+  }
+  return false;
 }
 
 /**
