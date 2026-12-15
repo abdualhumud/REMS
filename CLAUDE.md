@@ -92,7 +92,7 @@ A bilingual (Arabic/English, **Arabic is the default language**) SaaS property m
         │       ├── airbnb-service.ts      # Airbnb Partner API (OAuth 2.0 + webhooks)
         │       └── reservation-engine.ts  # Centralised <500ms transaction engine
         └── tests/
-        │   └── test-integration.mjs      # 69-test plain Node.js suite (no framework)
+        │   └── test-integration.mjs      # 99-test plain Node.js suite (no framework)
         └── out/                           # Static export output (gitignored)
 ```
 
@@ -1229,7 +1229,7 @@ node apps/dashboard/tests/test-integration.mjs
 
 First load JS target: ~147 kB (acceptable for a dashboard app).
 
-**Test file location:** `apps/dashboard/tests/test-integration.mjs` — plain ES modules, uses `node:assert/strict`, no external dependencies. Currently 69 tests, all passing.
+**Test file location:** `apps/dashboard/tests/test-integration.mjs` — plain ES modules, uses `node:assert/strict`, no external dependencies. Currently 99 tests, all passing.
 
 ---
 
@@ -1546,7 +1546,7 @@ Plain Node.js ES module — no external test framework, no TypeScript transpiler
 node apps/dashboard/tests/test-integration.mjs
 ```
 
-**Current coverage: 69 tests across 7 suites**
+**Current coverage: 99 tests across 13 suites** (adds Agoda, Expedia EQC, 5-channel race, localStorage persistence)
 
 | Suite | Tests | What's covered |
 |---|---|---|
@@ -1843,6 +1843,26 @@ planBasic:    'SAR 149/mo',  // display string
 const basePrice = t.payment.planBasicRaw as unknown as number;
 const discounted = Math.round(basePrice * (1 - discountPct / 100));
 ```
+
+---
+
+### 25. React escapes quotes inside `<style>{`…`}</style>`
+During SSR React turns `'` / `"` in a `<style>` text child into `&#x27;` / `&quot;`. The browser treats `<style>` as raw text, so the CSS breaks (`content:''` rules) **and** hydration fails with React errors #418/#423/#425. For static CSS containing quotes use:
+```tsx
+<style dangerouslySetInnerHTML={{ __html: `…css…` }} />   // static string only — never user input
+```
+
+### 26. Run `tsc` from the app, not the repo root
+`npx tsc` at the repo root can fetch TypeScript 6 and report `Cannot find module './globals.css'`. Use `apps/dashboard/node_modules/.bin/tsc --noEmit` (or the hoisted `node_modules/.bin/tsc`), TypeScript 5.9.x.
+
+### 27. Lint toolchain is pinned
+`eslint@8.57.1` + `eslint-config-next@14.2.35` (matching Next). ESLint 9/10 makes `next lint` fail with "Unknown options: useEslintrc, extensions". If npm keeps rewriting versions, delete the stale `apps/dashboard/node_modules/eslint*` entries from `package-lock.json` and reinstall.
+
+### 28. Smoke-testing the static build
+`NODE_ENV=production npm run build` bakes `basePath=/REMS`; serving `out/` at `/` loads no JS. For local browser tests build with `VERCEL=1 NODE_ENV=production npm run build`, then `python3 -m http.server` inside `out/`.
+
+### 29. Fresh Start applies to every data page
+`CleaningPage` (requests + providers) and any new page must seed from mock data only when `isDemo`. Staging user data uses per-user keys (`rems-staging-<id>-…`, including manual bookings).
 
 ---
 
@@ -2211,6 +2231,50 @@ interface LetterCell {
   state:  'idle' | 'selected' | 'invalid' | 'used';
 }
 ```
+
+---
+
+## Security Model & Hardening (audit 2026-12)
+
+**Principle:** the app is a static export — there is no server. Real security lives in **Supabase RLS** and in the payment provider's webhook, never in client code.
+
+| Area | Rule |
+|---|---|
+| Passwords (no-Supabase fallback) | `lib/crypto-utils.ts` — salted PBKDF2-SHA256 (150k iters). Never `btoa`. Legacy `passwordB64` records auto-upgrade on next login |
+| XML builders (Expedia / Booking.com) | Every `${…}` inside XML MUST go through `xmlEsc()` from `lib/xml-utils.ts` (injection) |
+| CSV exports | Every cell MUST go through `csvCell()` from `lib/csv-utils.ts` (formula injection) |
+| Moyasar keys | Only `pk_*` may exist in the browser. `sk_*` is refused by `getMoyasarKey/setMoyasarKey` |
+| Expedia password | Never persisted (`setExpediaCredentials` drops it) |
+| Leads | UUID ids (DB column is `uuid`), field length caps, same-email 30 s dedupe |
+| Headers | `vercel.json` sets CSP, `frame-ancestors 'none'`, HSTS, nosniff, Referrer/Permissions-Policy. GitHub Pages cannot set headers |
+| `NEXT_PUBLIC_*` | Public by definition — never put real secrets there (the Sheets HMAC secret is only a speed bump) |
+| Next.js | 14.2.35. Remaining `npm audit` items for Next are server-runtime only (image optimizer, rewrites, middleware) — not reachable in `output: 'export'` |
+
+### Supabase RLS rules
+- `public.admins` (user_id allowlist, **no client policies**) + `public.is_admin()` (security definer). Add yourself from the SQL editor:
+  `insert into public.admins (user_id) select id from auth.users where email = 'you@example.com';`
+- `leads`: anon may INSERT only (length/status checked in the policy); SELECT/UPDATE/DELETE → `is_admin()` only. "Authenticated" is NOT enough — every customer is authenticated.
+- `promo_codes`: admin-only table; customers use `validate_promo(code)` RPC. `increment_promo_used_count` is callable by `authenticated` only.
+- `profiles`: owner read/update; `handle_new_user` trigger copies `company_name / plan / promo_code` from sign-up metadata (no session exists yet when email confirmation is ON, so a client UPDATE would be blocked by RLS).
+- **Known limit:** `plan` / `onboarding_done` are client-writable. Closing this requires a Moyasar webhook (Edge Function) that sets them after a verified payment.
+- `schema.sql` is re-runnable (`create or replace`, `drop policy if exists`). Define `is_admin()` BEFORE any policy that uses it.
+
+---
+
+## Registration Flow (verified end-to-end in Playwright, Dec 2026)
+
+```
+Staging:    /staging/ → Auth gate (Register) → Step 1 Business → Step 2 Profile → Step 3 Plan + Pay → Dashboard
+Production: /        → Step 1 Business → Step 2 Profile → Step 3 Plan + Pay → Dashboard
+```
+
+- **No duplicate data:** `AppShell` passes `initialName`, `initialEmail`, `hasAccount` to `OnboardingPage`. For a registered user Step 2 pre-fills name + email (email is read-only; a stale draft can never override it) and the **username/password block is hidden and not required**. Without an account (production, no Supabase) the password is required and hashed via PBKDF2.
+- **Draft persistence:** `rems-onboarding-draft` (password never stored), cleared on completion.
+- **Payment:** staging → simulated card form (any card; number ending `0000` fails). **Production never shows the simulated form** — without a `pk_*` key it shows "payment gateway unavailable". Key sources: `NEXT_PUBLIC_MOYASAR_PUBLISHABLE_KEY` (build-time, required for customers) or `localStorage['rems-moyasar-key']`.
+- **Promo redemption** happens once, in `handleCheckoutSuccess` (payment confirmed) — not on Apply, not on "Enter Dashboard".
+- **Completion:** `completeOnboarding(userId, plan, promoCode)` persists the paid plan + promo (Supabase `profiles`, or `updateStagingUserPlan`). If the DB write fails a local fallback `rems-onboarding-done-<id>` prevents re-onboarding a paid user.
+- Auth-gate copy is environment-specific: production uses `t.auth.prod*` ("Login to your account" / "Register"); the free trial exists **only** on `/staging/`.
+- Sidebar/TopBar show the real owner (`ownerName` prop); only demo shows the sample owner.
 
 ---
 

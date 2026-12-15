@@ -282,6 +282,17 @@ RETURNING version;
 - [ ] All API responses sanitized (no internal IDs leaked)
 - [ ] JWT tokens expire in 1h with refresh token rotation
 
+### Dashboard (static export) hardening — implemented
+
+- [x] Supabase RLS on every table; admin-only tables/policies via `public.admins` + `is_admin()` (leads, promo codes)
+- [x] Only publishable keys (`pk_*`) in the browser; `sk_*` refused; Expedia password never persisted
+- [x] Fallback local accounts use salted PBKDF2 (no reversible encoding)
+- [x] All XML request builders escape interpolated values; all CSV exports neutralise formula injection
+- [x] CSP, `frame-ancestors 'none'`, HSTS, nosniff, Referrer/Permissions-Policy (Vercel `vercel.json`)
+- [x] Lead capture: length caps (client + DB policy), duplicate-submit guard
+- [ ] Server-side payment verification (Moyasar webhook → Edge Function that sets `plan`/`onboarding_done`) — required before trusting client-reported payments
+- [ ] Replace the client-held Sheets HMAC secret (`NEXT_PUBLIC_*` is public) with a server-side relay
+
 ---
 
 ## 9. Monitoring & Observability
