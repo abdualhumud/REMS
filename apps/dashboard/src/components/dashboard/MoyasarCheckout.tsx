@@ -409,6 +409,9 @@ export default function MoyasarCheckout(props: MoyasarCheckoutProps) {
   const p = t.payment;
   // The simulated card form accepts any card — it must never be reachable in Production.
   const gatewayMissing = envMode === 'production' && !isMoyasarConfigured() && !props.overrideKey;
+  // One build serves /, /staging/ and /demo/. The REAL gateway (and real charges) may only
+  // ever run in Production — the free trial and the demo always use the simulated form.
+  const useRealGateway = !!props.overrideKey || (envMode === 'production' && isMoyasarConfigured());
 
   return (
     <div className="space-y-4">
@@ -444,7 +447,7 @@ export default function MoyasarCheckout(props: MoyasarCheckoutProps) {
               : 'The payment gateway is currently unavailable. Please try again later or contact support.'}
           </div>
         )
-        : (isMoyasarConfigured() || props.overrideKey)
+        : useRealGateway
         ? <RealMoyasarForm {...props} />
         : <DemoCardForm
             amountSAR={props.amountSAR}
