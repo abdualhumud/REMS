@@ -117,16 +117,20 @@ export async function loginUser(email: string, password: string): Promise<AuthRe
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
 
   if (error) {
-    if (error.message.includes('Invalid login')) {
-      return { ok: false, error: 'Invalid email or password.' };
-    }
+    // Distinct codes so the UI never reports "wrong password" for a different cause.
+    const msg = error.message.toLowerCase();
+    if (msg.includes('invalid login'))                          return { ok: false, error: 'INVALID_CREDENTIALS' };
+    if (msg.includes('not confirmed'))                          return { ok: false, error: 'EMAIL_NOT_CONFIRMED' };
+    if (error.status === 429 || msg.includes('rate limit'))     return { ok: false, error: 'RATE_LIMIT' };
+    if (msg.includes('fetch') || msg.includes('network') || error.status === 0 || (error.status ?? 0) >= 500)
+                                                                return { ok: false, error: 'NETWORK' };
     return { ok: false, error: error.message };
   }
 
   if (!data.user) return { ok: false, error: 'Login failed.' };
 
   const profile = await getProfile(data.user.id);
-  if (!profile) return { ok: false, error: 'Profile not found.' };
+  if (!profile) { await supabase.auth.signOut(); return { ok: false, error: 'NO_PROFILE' }; }
 
   return { ok: true, user: profile };
 }

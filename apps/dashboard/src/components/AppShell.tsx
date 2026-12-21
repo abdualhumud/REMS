@@ -104,6 +104,18 @@ function toStagingShape(user: AuthUser): StagingUser {
   };
 }
 
+/** Human message for a loginUser() error code — never blame the password for other causes. */
+function loginErrorMessage(code: string, ar: boolean, invalid: string, rateLimit: string): string {
+  switch (code) {
+    case 'INVALID_CREDENTIALS':   return invalid;
+    case 'RATE_LIMIT':            return rateLimit;
+    case 'EMAIL_NOT_CONFIRMED':   return ar ? 'لم يتم تأكيد البريد الإلكتروني بعد. افتح رسالة التأكيد في بريدك ثم أعد المحاولة.' : 'Your email is not confirmed yet. Open the confirmation email, then try again.';
+    case 'NETWORK':               return ar ? 'تعذّر الاتصال بالخادم. تحقق من الإنترنت أو أعد المحاولة بعد قليل.' : 'Cannot reach the server. Check your connection and try again shortly.';
+    case 'NO_PROFILE':            return ar ? 'حسابك موجود لكن ملفه غير مكتمل. تواصل مع الدعم لإكمال التفعيل.' : 'Your account exists but its profile is incomplete. Please contact support.';
+    default:                      return ar ? 'تعذّر تسجيل الدخول. حاول مجددًا.' : 'Sign-in failed. Please try again.';
+  }
+}
+
 /* ──────────────────────────────────────────────────────────────
    StagingAuthGate — shown before the main app in staging mode
    ────────────────────────────────────────────────────────────── */
@@ -162,7 +174,7 @@ function StagingAuthGate({ onAuthenticated }: { onAuthenticated: (user: StagingU
       // Supabase path — credentials verified server-side via Postgres auth.users
       const result = await loginUser(email, password);
       setLoading(false);
-      if (!result.ok) { setError(s.errorInvalid); return; }
+      if (!result.ok) { setError(loginErrorMessage(result.error, lang === 'ar', s.errorInvalid, s.errorRateLimit)); return; }
       onAuthenticated(toStagingShape(result.user));
     } else {
       // localStorage fallback — SHA-256 hashed comparison against stored users
