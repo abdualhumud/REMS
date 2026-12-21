@@ -2284,14 +2284,15 @@ Then run the updated `schema.sql` (BILLING section) in the SQL editor. `sk_*` li
   `insert into public.admins (user_id) select id from auth.users where email = 'you@example.com';`
 - `leads`: anon may INSERT only (length/status checked in the policy); SELECT/UPDATE/DELETE → `is_admin()` only. "Authenticated" is NOT enough — every customer is authenticated.
 - `promo_codes`: admin-only table; customers use `validate_promo(code)` RPC. `increment_promo_used_count` is callable by `authenticated` only.
-- `profiles`: owner read/update; `handle_new_user` trigger copies `company_name / plan / promo_code` from sign-up metadata (no session exists yet when email confirmation is ON, so a client UPDATE would be blocked by RLS).
+- `profiles`: owner read; owner may UPDATE contact fields only. `handle_new_user` trigger copies only `full_name / company_name` from sign-up metadata (no session exists yet when email confirmation is ON). `plan` / `promo_code` are NEVER taken from client metadata.
 - **Billing columns are server-owned.** `plan`, `promo_code`, `onboarding_done`, `subscription_status`, `paid_until`, `trial_ends_at` can NOT be written by the client (column grants revoked). They are set only by the `moyasar-webhook` Edge Function (service role) or the `start_trial()` RPC. `units` INSERT additionally requires `has_active_subscription()`. See *Moyasar Webhook* below.
+- **Test accounts:** `apps/dashboard/supabase/seed-test-accounts.sql` creates 3 pre-confirmed users "عبدالله العامر" (owner/staging-trial, owner/production-active, admin). Replace the `CHANGE_ME_*` passwords before running; never commit real ones. Emails use `example.com`. localStorage-only staging (no Supabase) has no seeding — register in the browser.
 - **Locked out after the billing change?** Run `apps/dashboard/supabase/fix-my-account.sql` (diagnose → repair → verify) in the SQL editor; it sets onboarding/plan/active subscription and adds you to `admins`.
 - `schema.sql`: functions use `create or replace`; most newer policies use `drop policy if exists`. Define a function (and the columns it reads) BEFORE any policy that references it — e.g. `has_active_subscription()` is created in the BILLING section, so the final `units` insert policy is (re)created at the very end of the file.
 
 ---
 
-## Registration Flow (verified end-to-end in Playwright, Dec 2026)
+## Registration Flow (verified end-to-end in Playwright, Dec 2026 — incl. a stateful Supabase mock: signup → trial → dashboard → reload)
 
 ```
 Staging:    /staging/ → Auth gate (Register) → Step 1 Business → Step 2 Profile → Step 3 Plan + Pay → Dashboard
@@ -2300,7 +2301,7 @@ Production: /        → Step 1 Business → Step 2 Profile → Step 3 Plan + Pa
 
 - **No duplicate data:** `AppShell` passes `initialName`, `initialEmail`, `hasAccount` to `OnboardingPage`. For a registered user Step 2 pre-fills name + email (email is read-only; a stale draft can never override it) and the **username/password block is hidden and not required**. Without an account (production, no Supabase) the password is required and hashed via PBKDF2.
 - **Draft persistence:** `rems-onboarding-draft` (password never stored), cleared on completion.
-- **Payment:** staging → simulated card form (any card; number ending `0000` fails). **Production never shows the simulated form** — without a `pk_*` key it shows "payment gateway unavailable". Key sources: `NEXT_PUBLIC_MOYASAR_PUBLISHABLE_KEY` (build-time, required for customers) or `localStorage['rems-moyasar-key']`.
+- **Payment:** staging → simulated card form (any card; number ending `0000` fails). **Production never shows the simulated form** — without a `pk_*` key it shows "payment gateway unavailable". **The real gateway runs ONLY in Production** (`envMode === 'production'`): one build serves `/`, `/staging/` and `/demo/`, so staging/demo always use the simulated form (unless `STAGING_MOYASAR_TEST_KEY` is set to a `pk_test_*` key). Key sources: `NEXT_PUBLIC_MOYASAR_PUBLISHABLE_KEY` (build-time, required for customers) or `localStorage['rems-moyasar-key']`.
 - **Promo redemption** happens once, in `handleCheckoutSuccess` (payment confirmed) — not on Apply, not on "Enter Dashboard".
 - **Completion (Supabase):** Staging → `startTrial()` RPC (server-clocked 14 days). Production → the client sends `user_id` / `plan` / `promo_code` as Moyasar metadata, then `waitForActivation()` polls `profiles.onboarding_done` until the webhook flips it (30 s timeout → "activating, refresh shortly" notice). Without Supabase (localStorage fallback) `updateStagingUserPlan` is used.
 - Auth-gate copy is environment-specific: production uses `t.auth.prod*` ("Login to your account" / "Register"); the free trial exists **only** on `/staging/`.
@@ -2319,10 +2320,12 @@ Production: /        → Step 1 Business → Step 2 Profile → Step 3 Plan + Pa
 --   units            (property listings, RLS: owner_id)
 --   bookings         (guest bookings, RLS: owner_id)
 --   cleaning_requests (cleaning workflow, RLS: owner_id)
---   promo_codes      (public read, auth write)
+--   promo_codes      (admin-only; customers call validate_promo())
+--   plan_prices, payments, admins   (billing — see BILLING section)
 
 -- RPC functions:
---   increment_promo_used_count(promo_code text)  -- atomic counter increment
+--   increment_promo_used_count(promo_code text)  -- authenticated only
+--   validate_promo, start_trial, has_active_subscription, is_admin, *_service helpers (webhook)
 
 -- Triggers:
 --   on_auth_user_created  → auto-inserts profiles row

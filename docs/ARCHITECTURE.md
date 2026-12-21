@@ -290,6 +290,8 @@ RETURNING version;
 - [x] All XML request builders escape interpolated values; all CSV exports neutralise formula injection
 - [x] CSP, `frame-ancestors 'none'`, HSTS, nosniff, Referrer/Permissions-Policy (Vercel `vercel.json`)
 - [x] Lead capture: length caps (client + DB policy), duplicate-submit guard
+- [x] Real payment gateway restricted to the Production env (trial/demo always simulated) — one static build serves all environments
+- [x] Test accounts via `supabase/seed-test-accounts.sql` (placeholders only in repo)
 - [x] Server-side payment verification: Moyasar webhook (Supabase Edge Function) re-fetches the payment, checks amount vs `plan_prices`, activates the subscription idempotently; clients cannot write billing columns
 - [ ] Replace the client-held Sheets HMAC secret (`NEXT_PUBLIC_*` is public) with a server-side relay
 
