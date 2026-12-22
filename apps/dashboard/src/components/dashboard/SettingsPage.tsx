@@ -16,10 +16,26 @@ interface WhatsAppConfig {
   webhookToken: string;
 }
 
+/**
+ * SECURITY: tokens are bearer secrets. They live in sessionStorage only (gone when the tab closes) —
+ * never in localStorage, where any injected script could harvest them forever. Only the non-secret
+ * phone-number id persists. Real sending must happen server-side (Edge Function) with the token stored
+ * in Supabase secrets; this screen only collects values for the current session.
+ */
 function loadWaConfig(): WhatsAppConfig {
   try {
-    const raw = typeof window !== 'undefined' ? localStorage.getItem(WA_CONFIG_KEY) : null;
-    if (raw) return JSON.parse(raw) as WhatsAppConfig;
+    if (typeof window === 'undefined') return { accessToken: '', phoneNumberId: '', webhookToken: '' };
+    localStorage.removeItem('rems-whatsapp-secrets-legacy');
+    const raw = localStorage.getItem(WA_CONFIG_KEY);
+    const stored = raw ? (JSON.parse(raw) as Partial<WhatsAppConfig>) : {};
+    const secrets = JSON.parse(sessionStorage.getItem(WA_CONFIG_KEY + '-secrets') ?? '{}') as Partial<WhatsAppConfig>;
+    // Migrate: a legacy record may still hold tokens in localStorage → move them to the session, then scrub.
+    if (stored.accessToken || stored.webhookToken) {
+      sessionStorage.setItem(WA_CONFIG_KEY + '-secrets', JSON.stringify({ accessToken: stored.accessToken ?? '', webhookToken: stored.webhookToken ?? '' }));
+      localStorage.setItem(WA_CONFIG_KEY, JSON.stringify({ phoneNumberId: stored.phoneNumberId ?? '' }));
+      return { accessToken: stored.accessToken ?? '', phoneNumberId: stored.phoneNumberId ?? '', webhookToken: stored.webhookToken ?? '' };
+    }
+    return { accessToken: secrets.accessToken ?? '', phoneNumberId: stored.phoneNumberId ?? '', webhookToken: secrets.webhookToken ?? '' };
   } catch { /* ignore */ }
   return { accessToken: '', phoneNumberId: '', webhookToken: '' };
 }
@@ -239,14 +255,17 @@ export default function SettingsPage() {
   };
 
   const saveWaConfig = () => {
-    try { localStorage.setItem(WA_CONFIG_KEY, JSON.stringify(waConfig)); } catch { /* quota */ }
+    try {
+      localStorage.setItem(WA_CONFIG_KEY, JSON.stringify({ phoneNumberId: waConfig.phoneNumberId }));
+      sessionStorage.setItem(WA_CONFIG_KEY + '-secrets', JSON.stringify({ accessToken: waConfig.accessToken, webhookToken: waConfig.webhookToken }));
+    } catch { /* quota */ }
     setWaSaved(true);
     setTimeout(() => setWaSaved(false), 2500);
   };
 
   const clearWaConfig = () => {
     setWaConfig({ accessToken: '', phoneNumberId: '', webhookToken: '' });
-    try { localStorage.removeItem(WA_CONFIG_KEY); } catch { /* ignore */ }
+    try { localStorage.removeItem(WA_CONFIG_KEY); sessionStorage.removeItem(WA_CONFIG_KEY + '-secrets'); } catch { /* ignore */ }
   };
 
   /** Sign Out (production only). Uses Supabase when configured. */

@@ -1,18 +1,10 @@
 /**
- * leads-service.ts — Multi-channel lead capture for REMS landing page
+ * leads-service.ts — lead capture for the REMS landing page
  *
- * Submission pipeline (all run in parallel, each fails gracefully):
- *   1. localStorage  — always persisted, primary store for Super-Admin view
- *   2. EmailJS REST  — real-time alert to alhumudab@gmail.com ✓ configured
- *                      Requires: NEXT_PUBLIC_EMAILJS_SERVICE_ID
- *                                NEXT_PUBLIC_EMAILJS_TEMPLATE_ID
- *                                NEXT_PUBLIC_EMAILJS_PUBLIC_KEY
- *   3. Google Sheets — append row via Apps Script webhook (optional)
- *                      Requires: NEXT_PUBLIC_SHEETS_WEBHOOK
- *   4. Supabase      — insert to `leads` table when credentials are configured
- *
- * None of the optional channels block submission — if env vars are missing the
- * step is skipped silently and the lead is still saved to localStorage.
+ *   1. localStorage  — always persisted (feeds the Super-Admin view on this browser)
+ *   2. Edge Function `submit-lead` — validation + per-IP rate limit + DB insert + email + Google Sheets,
+ *      all with SERVER-side secrets (see supabase/functions/submit-lead/index.ts)
+ *   3. Fallback — EmailJS direct (public key only) when the function is not deployed yet
  */
 
 export type LeadSource = 'demo' | 'contact';
@@ -32,6 +24,8 @@ export interface Lead {
 
 export interface SubmitResult {
   ok: boolean;
+  /** true when the server refused because this IP sent too many requests — ask the user to retry later. */
+  rateLimited?: boolean;
   channels: { localStorage: boolean; email: boolean; sheets: boolean; supabase: boolean };
 }
 
@@ -107,111 +101,55 @@ export async function deleteRemoteLead(id: string): Promise<void> {
   if (error) throw new Error(error.message);
 }
 
-/* ── EmailJS REST API ────────────────────────────────────────────────────── */
+/* ── Server intake (Edge Function `submit-lead`) ─────────────────────────── */
 
-async function sendEmailJS(lead: Lead): Promise<void> {
+/**
+ * All remote delivery goes through ONE trusted door: the `submit-lead` Edge Function validates,
+ * rate-limits per IP, stores the lead and sends the email / Google Sheets notification using
+ * server-side secrets. No notification secret or recipient address ships in the browser bundle.
+ */
+class RateLimitedError extends Error {}
+
+async function sendToServer(lead: Lead, website: string): Promise<void> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || url.includes('placeholder') || !key || key.includes('placeholder')) throw new Error('not-configured');
+  const res = await fetch(`${url}/functions/v1/submit-lead`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', apikey: key, Authorization: `Bearer ${key}` },
+    body: JSON.stringify({
+      name: lead.name, email: lead.email, phone: lead.phone, business: lead.business,
+      message: lead.message, source: lead.source, website,
+    }),
+  });
+  if (res.status === 429) throw new RateLimitedError('rate-limited');
+  if (!res.ok) throw new Error(`submit-lead ${res.status}`);
+}
+
+/**
+ * Transitional fallback for sites that have NOT deployed the Edge Function yet: EmailJS direct call.
+ * The EmailJS *public* key is public by design; the recipient comes from NEXT_PUBLIC_LEADS_NOTIFY_EMAIL
+ * (optional — omit it and configure the recipient inside the EmailJS template instead).
+ */
+async function sendEmailJSFallback(lead: Lead): Promise<void> {
   const serviceId  = process.env.NEXT_PUBLIC_EMAILJS_SERVICE_ID;
   const templateId = process.env.NEXT_PUBLIC_EMAILJS_TEMPLATE_ID;
   const publicKey  = process.env.NEXT_PUBLIC_EMAILJS_PUBLIC_KEY;
   if (!serviceId || !templateId || !publicKey) return;
-
   const res = await fetch('https://api.emailjs.com/api/v1.0/email/send', {
-    method:  'POST',
-    headers: { 'Content-Type': 'application/json' },
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      service_id:  serviceId,
-      template_id: templateId,
-      user_id:     publicKey,
+      service_id: serviceId, template_id: templateId, user_id: publicKey,
       template_params: {
-        to_email:      'alhumudab@gmail.com',
+        ...(process.env.NEXT_PUBLIC_LEADS_NOTIFY_EMAIL ? { to_email: process.env.NEXT_PUBLIC_LEADS_NOTIFY_EMAIL } : {}),
         lead_source:   lead.source === 'demo' ? 'Demo Request' : 'Contact Inquiry',
-        lead_name:     lead.name,
-        lead_email:    lead.email,
-        lead_phone:    lead.phone || '—',
-        lead_business: lead.business || '—',
-        lead_message:  lead.message || '—',
+        lead_name:     lead.name,  lead_email: lead.email,
+        lead_phone:    lead.phone || '—', lead_business: lead.business || '—', lead_message: lead.message || '—',
         lead_time:     new Date(lead.createdAt).toLocaleString('en-SA', { timeZone: 'Asia/Riyadh' }),
       },
     }),
   });
   if (!res.ok) throw new Error(`EmailJS ${res.status}`);
-}
-
-/* ── Google Sheets via Apps Script Webhook ───────────────────────────────── */
-
-/**
- * HMAC-SHA256 (hex) — Web Crypto API, browser-safe.
- * Used to sign the Sheets webhook body so the Apps Script can reject
- * forged submissions from anyone who happens to find the webhook URL.
- */
-async function hmacHex(secret: string, body: string): Promise<string> {
-  const enc = new TextEncoder();
-  const key = await globalThis.crypto.subtle.importKey(
-    'raw', enc.encode(secret),
-    { name: 'HMAC', hash: 'SHA-256' },
-    false, ['sign'],
-  );
-  const sig = await globalThis.crypto.subtle.sign('HMAC', key, enc.encode(body));
-  return Array.from(new Uint8Array(sig))
-    .map(b => b.toString(16).padStart(2, '0')).join('');
-}
-
-async function logToSheets(lead: Lead): Promise<void> {
-  const webhookUrl = process.env.NEXT_PUBLIC_SHEETS_WEBHOOK;
-  if (!webhookUrl) return;
-
-  const body = JSON.stringify({
-    timestamp: new Date(lead.createdAt).toLocaleString('en-SA', { timeZone: 'Asia/Riyadh' }),
-    name:      lead.name,
-    email:     lead.email,
-    phone:     lead.phone,
-    business:  lead.business,
-    message:   lead.message,
-    source:    lead.source === 'demo' ? 'Demo Request' : 'Contact Inquiry',
-    status:    'New',
-  });
-
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-
-  // Sign the request when a shared secret is configured so the Apps Script
-  // can verify authenticity. Apps Script side: compute HMAC-SHA256 of
-  // e.postData.contents using the same secret and reject on mismatch.
-  const secret = process.env.NEXT_PUBLIC_SHEETS_HMAC_SECRET;
-  if (secret) {
-    headers['X-REMS-Signature'] = `sha256=${await hmacHex(secret, body)}`;
-  }
-
-  await fetch(webhookUrl, { method: 'POST', headers, body });
-}
-
-/* ── Supabase Insert ─────────────────────────────────────────────────────── */
-
-async function saveToSupabase(lead: Lead): Promise<void> {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!supabaseUrl || supabaseUrl.includes('placeholder') || !supabaseKey || supabaseKey.includes('placeholder')) return;
-
-  const res = await fetch(`${supabaseUrl}/rest/v1/leads`, {
-    method: 'POST',
-    headers: {
-      'Content-Type':  'application/json',
-      'apikey':        supabaseKey,
-      'Authorization': `Bearer ${supabaseKey}`,
-      'Prefer':        'return=minimal',
-    },
-    body: JSON.stringify({
-      id:        lead.id,
-      name:      lead.name,
-      email:     lead.email,
-      phone:     lead.phone || null,
-      business:  lead.business || null,
-      message:   lead.message || null,
-      source:    lead.source,
-      status:    lead.status,
-      created_at: lead.createdAt,
-    }),
-  });
-  if (!res.ok) throw new Error(`Supabase ${res.status}`);
 }
 
 /* ── Validation ──────────────────────────────────────────────────────────── */
@@ -255,6 +193,8 @@ function newLeadId(): string {
 export async function submitLead(
   data: { name: string; email: string; phone: string; business: string; message: string },
   source: LeadSource,
+  /** honeypot value from the hidden form field — must be empty for real users */
+  website = '',
 ): Promise<SubmitResult> {
   const cap = (v: string, n: number) => (v ?? '').trim().slice(0, n);
   data = {
@@ -283,18 +223,21 @@ export async function submitLead(
   // 1. localStorage — always first, never fails
   try { saveLead(lead); lsOk = true; } catch { /* ignore */ }
 
-  // 2–4. Remote channels in parallel
-  const [emailResult, sheetsResult, supabaseResult] = await Promise.allSettled([
-    sendEmailJS(lead),
-    logToSheets(lead),
-    saveToSupabase(lead),
-  ]);
-  emailOk    = emailResult.status === 'fulfilled';
-  sheetsOk   = sheetsResult.status === 'fulfilled';
-  supabaseOk = supabaseResult.status === 'fulfilled';
+  // 2. Remote delivery: server intake (preferred) → EmailJS fallback when the function isn't deployed.
+  let rateLimited = false;
+  try {
+    await sendToServer(lead, website);
+    supabaseOk = emailOk = sheetsOk = true;
+  } catch (e) {
+    if (e instanceof RateLimitedError) rateLimited = true;
+    else {
+      try { await sendEmailJSFallback(lead); emailOk = true; } catch { /* stored locally; nothing else to try */ }
+    }
+  }
 
   return {
-    ok: lsOk,
+    ok: lsOk && !rateLimited,
+    rateLimited,
     channels: { localStorage: lsOk, email: emailOk, sheets: sheetsOk, supabase: supabaseOk },
   };
 }

@@ -432,3 +432,38 @@ drop policy if exists "units: owner insert" on public.units;
 create policy "units: owner insert"
   on public.units for insert
   with check (auth.uid() = owner_id and public.has_active_subscription());
+
+
+-- ═══════════════════════════════════════════════════════════════
+-- LEAD INTAKE — rate limiting + closing the anonymous direct-insert door
+-- ═══════════════════════════════════════════════════════════════
+-- Leads now arrive ONLY through the `submit-lead` Edge Function (validation, per-IP rate limit,
+-- server-side notifications). The anon INSERT policy is therefore removed.
+-- ⚠ Deploy the function BEFORE running this block, or the website's contact form will stop saving to Supabase.
+create table if not exists public.lead_rate_limits (
+  ip_hash      text        not null,
+  window_start timestamptz not null,
+  hits         int         not null default 1,
+  primary key (ip_hash, window_start)
+);
+alter table public.lead_rate_limits enable row level security;   -- no policies: service role only
+
+create or replace function public.check_lead_rate(p_ip_hash text, p_max int, p_window_minutes int)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare
+  w timestamptz := date_trunc('hour', now())
+                 + (floor(extract(minute from now()) / p_window_minutes) * p_window_minutes) * interval '1 minute';
+  h int;
+begin
+  -- opportunistic cleanup of expired windows
+  delete from public.lead_rate_limits where window_start < now() - interval '1 day';
+  insert into public.lead_rate_limits (ip_hash, window_start, hits) values (p_ip_hash, w, 1)
+    on conflict (ip_hash, window_start) do update set hits = lead_rate_limits.hits + 1
+    returning hits into h;
+  return h <= p_max;
+end;
+$$;
+revoke execute on function public.check_lead_rate(text, int, int) from anon, authenticated, public;
+grant  execute on function public.check_lead_rate(text, int, int) to service_role;
+
+drop policy if exists "Anyone can submit a lead" on public.leads;   -- the function inserts with the service role

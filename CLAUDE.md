@@ -1546,7 +1546,7 @@ Plain Node.js ES module — no external test framework, no TypeScript transpiler
 node apps/dashboard/tests/test-integration.mjs
 ```
 
-**Current coverage: 99 tests across 13 suites** (`test-integration.mjs`) **+ 20 webhook logic tests** (`node apps/dashboard/tests/test-webhook.mjs`, needs Node ≥ 22.18) (adds Agoda, Expedia EQC, 5-channel race, localStorage persistence)
+**Current coverage: 99 tests across 13 suites** (`test-integration.mjs`) **+ 20 webhook logic tests** (`test-webhook.mjs`) **+ 10 lead-intake tests** (`test-leads.mjs`) — the last two need Node ≥ 22.18 (adds Agoda, Expedia EQC, 5-channel race, localStorage persistence)
 
 | Suite | Tests | What's covered |
 |---|---|---|
@@ -2283,7 +2283,8 @@ Then run the updated `schema.sql` (BILLING section) in the SQL editor. `sk_*` li
 | CSV exports | Every cell MUST go through `csvCell()` from `lib/csv-utils.ts` (formula injection) |
 | Moyasar keys | Only `pk_*` may exist in the browser. `sk_*` is refused by `getMoyasarKey/setMoyasarKey` |
 | Expedia password | Never persisted (`setExpediaCredentials` drops it) |
-| Leads | UUID ids (DB column is `uuid`), field length caps, same-email 30 s dedupe |
+| Leads | Single server door: `supabase/functions/submit-lead` (validation + honeypot + per-IP rate limit 5/h via `check_lead_rate` + service-role insert + EmailJS/Sheets with SERVER secrets). Anon INSERT policy on `leads` is dropped. Client keeps field caps + same-email 30 s dedupe |
+| Browser-held secrets | None persist: WhatsApp tokens are `sessionStorage`-only; Sheets HMAC / notify email no longer ship in the bundle. Rule: if it must stay secret it belongs in `supabase secrets`, never `NEXT_PUBLIC_*` or localStorage |
 | Headers | `vercel.json` sets CSP, `frame-ancestors 'none'`, HSTS, nosniff, Referrer/Permissions-Policy. GitHub Pages cannot set headers |
 | CI | `deploy.yml` has least-privilege `permissions: contents: write` only. Any push to `claude/**` publishes to production gh-pages — protect the branch pattern |
 | Third-party scripts | Leaflet loaded with SRI; CSP (`vercel.json`) verified against all 6 routes with zero violations |
@@ -2293,7 +2294,7 @@ Then run the updated `schema.sql` (BILLING section) in the SQL editor. `sk_*` li
 ### Supabase RLS rules
 - `public.admins` (user_id allowlist, **no client policies**) + `public.is_admin()` (security definer). Add yourself from the SQL editor:
   `insert into public.admins (user_id) select id from auth.users where email = 'you@example.com';`
-- `leads`: anon may INSERT only (length/status checked in the policy); SELECT/UPDATE/DELETE → `is_admin()` only. "Authenticated" is NOT enough — every customer is authenticated.
+- `leads`: **no anon policy** — rows are inserted only by the `submit-lead` Edge Function (service role); SELECT/UPDATE/DELETE → `is_admin()` only. "Authenticated" is NOT enough — every customer is authenticated. ⚠ Deploy `submit-lead` BEFORE running the LEAD INTAKE block of `schema.sql`, otherwise the site's contact form stops saving to Supabase.
 - `promo_codes`: admin-only table; customers use `validate_promo(code)` RPC. `increment_promo_used_count` is callable by `authenticated` only.
 - `profiles`: owner read; owner may UPDATE contact fields only. `handle_new_user` trigger copies only `full_name / company_name` from sign-up metadata (no session exists yet when email confirmation is ON). `plan` / `promo_code` are NEVER taken from client metadata.
 - **Billing columns are server-owned.** `plan`, `promo_code`, `onboarding_done`, `subscription_status`, `paid_until`, `trial_ends_at` can NOT be written by the client (column grants revoked). They are set only by the `moyasar-webhook` Edge Function (service role) or the `start_trial()` RPC. `units` INSERT additionally requires `has_active_subscription()`. See *Moyasar Webhook* below.
@@ -2317,6 +2318,15 @@ Production: /        → Step 1 Business → Step 2 Profile → Step 3 Plan + Pa
 - **Completion (Supabase):** Staging → `startTrial()` RPC (server-clocked 14 days). Production → the client sends `user_id` / `plan` / `promo_code` as Moyasar metadata, then `waitForActivation()` polls `profiles.onboarding_done` until the webhook flips it (30 s timeout → "activating, refresh shortly" notice). Without Supabase (localStorage fallback) `updateStagingUserPlan` is used.
 - Auth-gate copy is environment-specific: production uses `t.auth.prod*` ("Login to your account" / "Register"); the free trial exists **only** on `/staging/`.
 - Sidebar/TopBar show the real owner (`ownerName` prop); only demo shows the sample owner.
+
+**`submit-lead` deploy:**
+```bash
+supabase functions deploy submit-lead      # JWT check stays ON; the site sends the anon key
+supabase secrets set LEADS_NOTIFY_EMAIL=you@example.com IP_HASH_SALT=<random> ALLOWED_ORIGINS=https://your-site,https://abdualhumud.github.io \
+  EMAILJS_SERVICE_ID=… EMAILJS_TEMPLATE_ID=… EMAILJS_PUBLIC_KEY=… EMAILJS_PRIVATE_KEY=… \
+  SHEETS_WEBHOOK_URL=… SHEETS_HMAC_SECRET=<random>        # EMAILJS_* / SHEETS_* optional
+```
+Until the function is deployed, `leads-service` falls back to a direct EmailJS call (needs `NEXT_PUBLIC_LEADS_NOTIFY_EMAIL` or a recipient set inside the EmailJS template). Logic tests: `node apps/dashboard/tests/test-leads.mjs` (10). The Deno handler itself is untested here — send a test lead after deploying.
 
 ---
 

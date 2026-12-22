@@ -622,6 +622,8 @@ function LeadCaptureForm({
   const [touched, setTouched] = useState<Partial<Record<keyof LeadFormState, boolean>>>({});
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
+  const [honeypot, setHoneypot] = useState('');           // bot trap — real users never see/fill it
+  const [rateLimited, setRateLimited] = useState(false);
   // Per-channel results from submitLead are kept in state for potential
   // diagnostics but never rendered — users only see a clean thank-you.
   const [, setChannels] = useState<{ email: boolean; sheets: boolean; supabase: boolean } | null>(null);
@@ -645,8 +647,10 @@ function LeadCaptureForm({
     if (hasErrors) return;
     setSending(true);
     try {
-      const result = await submitLead(form, source);
+      const result = await submitLead(form, source, honeypot);
       setChannels(result.channels);
+      if (result.rateLimited) { setRateLimited(true); return; }
+      setRateLimited(false);
       setSent(true);
     } finally {
       setSending(false);
@@ -730,6 +734,16 @@ function LeadCaptureForm({
           placeholder={c.messagePlaceholder}
           className="contact-input w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition-all resize-none" />
       </div>
+      {/* Honeypot: off-screen, not focusable, ignored by assistive tech. Bots fill it; humans never do. */}
+      <div aria-hidden="true" style={{ position: 'absolute', left: '-10000px', width: 1, height: 1, overflow: 'hidden' }}>
+        <label>Website<input type="text" name="website" tabIndex={-1} autoComplete="off"
+          value={honeypot} onChange={e => setHoneypot(e.target.value)} /></label>
+      </div>
+      {rateLimited && (
+        <p role="alert" className="mb-3 text-sm font-semibold text-red-400 text-center">
+          {isAr ? 'أرسلتَ عدة طلبات في وقت قصير. حاول مرة أخرى بعد قليل.' : 'Too many requests in a short time. Please try again later.'}
+        </p>
+      )}
       <button type="submit" disabled={sending}
         className="w-full py-4 rounded-xl text-white font-bold text-base transition-all hover:opacity-90 disabled:opacity-60 shadow-lg shadow-indigo-500/25 flex items-center justify-center gap-2"
         style={{ background: 'linear-gradient(135deg,#4F46E5,#7C3AED)' }}>

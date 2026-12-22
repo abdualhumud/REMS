@@ -1251,10 +1251,15 @@ function WhatsAppGateway() {
   const logRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    setApiToken(    localStorage.getItem(WABA_KEY_API)      ?? '');
+    // Secrets are session-only (see handleSave). One-time migration of any legacy localStorage copy.
+    const legacyApi = localStorage.getItem(WABA_KEY_API), legacyWh = localStorage.getItem(WABA_KEY_WEBHOOK);
+    if (legacyApi) sessionStorage.setItem(WABA_KEY_API, legacyApi);
+    if (legacyWh)  sessionStorage.setItem(WABA_KEY_WEBHOOK, legacyWh);
+    localStorage.removeItem(WABA_KEY_API); localStorage.removeItem(WABA_KEY_WEBHOOK);
+    setApiToken(    sessionStorage.getItem(WABA_KEY_API)    ?? '');
     setPhoneId(     localStorage.getItem(WABA_KEY_PHONE_ID) ?? '');
     setBizId(       localStorage.getItem(WABA_KEY_BIZ_ID)   ?? '');
-    setWebhookToken(localStorage.getItem(WABA_KEY_WEBHOOK)  ?? '');
+    setWebhookToken(sessionStorage.getItem(WABA_KEY_WEBHOOK) ?? '');
   }, []);
 
   useEffect(() => {
@@ -1262,10 +1267,11 @@ function WhatsAppGateway() {
   }, [testLog]);
 
   const handleSave = () => {
-    localStorage.setItem(WABA_KEY_API,      apiToken.trim());
+    // Bearer secrets → sessionStorage only (cleared when the tab closes); non-secret ids → localStorage.
+    sessionStorage.setItem(WABA_KEY_API,     apiToken.trim());
+    sessionStorage.setItem(WABA_KEY_WEBHOOK, webhookToken.trim());
     localStorage.setItem(WABA_KEY_PHONE_ID, phoneId.trim());
     localStorage.setItem(WABA_KEY_BIZ_ID,   bizId.trim());
-    localStorage.setItem(WABA_KEY_WEBHOOK,  webhookToken.trim());
     appendLog('WhatsApp Gateway credentials saved', 'settings');
     setSaved(true);
     setTimeout(() => setSaved(false), 3000);

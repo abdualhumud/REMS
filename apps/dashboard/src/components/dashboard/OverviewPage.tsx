@@ -232,7 +232,8 @@ export default function OverviewPage({ onNavigate }: Props) {
               {t.common.viewAll}
             </button>
           </div>
-          <div style={{ direction: 'ltr' }}>
+          {/* Decorative: the same data is available as keyboard-accessible buttons below */}
+          <div style={{ direction: 'ltr' }} aria-hidden="true">
             <ResponsiveContainer width="100%" height={130}>
               <PieChart>
                 <Pie data={liveChannels} cx="50%" cy="50%" innerRadius={38} outerRadius={58}
