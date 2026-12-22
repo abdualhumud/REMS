@@ -183,7 +183,7 @@ function PinGate({ onUnlock }: { onUnlock: () => void }) {
 
   if (forcedChange) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-800 flex items-center justify-center p-6"
+      <div role="main" className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-800 flex items-center justify-center p-6"
         dir={lang === 'ar' ? 'rtl' : 'ltr'}>
         <div className="absolute top-0 start-0 w-80 h-80 bg-amber-600/10 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute bottom-0 end-0 w-64 h-64 bg-red-600/10 rounded-full blur-3xl pointer-events-none" />
@@ -250,7 +250,7 @@ function PinGate({ onUnlock }: { onUnlock: () => void }) {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-800 flex items-center justify-center p-6"
+    <div role="main" className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-800 flex items-center justify-center p-6"
       dir={lang === 'ar' ? 'rtl' : 'ltr'}>
       <div className="absolute top-0 start-0 w-80 h-80 bg-violet-600/10 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute bottom-0 end-0 w-64 h-64 bg-indigo-600/10 rounded-full blur-3xl pointer-events-none" />
@@ -1834,7 +1834,7 @@ export default function SuperAdminPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-slate-50" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
+    <div role="main" className="min-h-screen bg-slate-50" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
       {/* Top bar */}
       <div className="flex items-center justify-between px-6 py-4 bg-white border-b border-slate-100 shadow-sm">
         <div className="flex items-center gap-3">

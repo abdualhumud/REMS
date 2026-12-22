@@ -1864,6 +1864,15 @@ During SSR React turns `'` / `"` in a `<style>` text child into `&#x27;` / `&quo
 ### 29. Fresh Start applies to every data page
 `CleaningPage` (requests + providers) and any new page must seed from mock data only when `isDemo`. Staging user data uses per-user keys (`rems-staging-<id>-…`, including manual bookings).
 
+### 30. Never hardcode the site host in links
+The same build is served from GitHub Pages (`/REMS/…`) and Vercel (`/…`). Use **relative** internal URLs (`'../staging/'`, `'../terms/#s6'`) or derive from `window.location`; a hardcoded `https://abdualhumud.github.io/REMS/…` sends Vercel visitors to GitHub Pages. Footer/privacy links must point to a real section (`terms#s6`), never `#`.
+
+### 31. Colour contrast (WCAG AA) — audited with axe-core
+On WHITE surfaces use `text-slate-500` or darker for any text (400 = 2.56:1 ✗); on DARK surfaces use `text-slate-400` or lighter (500 = ~4.2:1 ✗); white text needs a bg ≥ 4.5:1 (use `emerald-700`, not `emerald-600`; Airbnb red `#D6264A`, Gathern green `#00783A`). `globals.css` contains a scoped light-mode override for `main .text-slate-400/300` and `emerald-600`. In dark mode, global `html.dark .text-slate-600` overrides beat `dark:text-*` variants — use `dark:!text-*` when you must. Re-run the axe scan (light + dark, all 6 routes) after UI changes: target = 0 colour-contrast violations.
+
+### 32. Landmarks, labels, third-party scripts
+Every page needs exactly one `<main>`/`role="main"` and an `<h1>` (use `sr-only` if the design has none); icon-only buttons need `aria-label`; scrollable regions need `tabIndex={0}`. Third-party scripts/styles loaded at runtime must carry `integrity` + `crossOrigin` (Leaflet 1.9.4 hashes are in `PropertiesPage.tsx`; Moyasar.js 1.14.0 still has none — compute from the CDN file and add). Private surfaces (`/staging/`, `/demo/`, `/super-admin/`) are `noindex` via their `layout.tsx`.
+
 ---
 
 ## CSS Conventions
@@ -2276,6 +2285,8 @@ Then run the updated `schema.sql` (BILLING section) in the SQL editor. `sk_*` li
 | Expedia password | Never persisted (`setExpediaCredentials` drops it) |
 | Leads | UUID ids (DB column is `uuid`), field length caps, same-email 30 s dedupe |
 | Headers | `vercel.json` sets CSP, `frame-ancestors 'none'`, HSTS, nosniff, Referrer/Permissions-Policy. GitHub Pages cannot set headers |
+| CI | `deploy.yml` has least-privilege `permissions: contents: write` only. Any push to `claude/**` publishes to production gh-pages — protect the branch pattern |
+| Third-party scripts | Leaflet loaded with SRI; CSP (`vercel.json`) verified against all 6 routes with zero violations |
 | `NEXT_PUBLIC_*` | Public by definition — never put real secrets there (the Sheets HMAC secret is only a speed bump) |
 | Next.js | 14.2.35. Remaining `npm audit` items for Next are server-runtime only (image optimizer, rewrites, middleware) — not reachable in `output: 'export'` |
 

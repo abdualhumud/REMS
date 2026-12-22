@@ -312,7 +312,7 @@ export default function OverviewPage({ onNavigate }: Props) {
               {t.common.viewAll} <Icons.chevronRight size={12} />
             </button>
           </div>
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Recent bookings table">
             <table className="w-full data-table">
               <thead className="bg-slate-50/80 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-700">
                 <tr>

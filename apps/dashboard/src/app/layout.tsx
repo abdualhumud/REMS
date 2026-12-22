@@ -15,7 +15,8 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    // Arabic is the system default (CLAUDE.md Rule 1); language-context flips lang/dir at runtime if the user chose English.
+    <html lang="ar" dir="rtl">
       <body>{children}</body>
     </html>
   );

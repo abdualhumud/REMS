@@ -124,12 +124,13 @@ export default function Sidebar({ activePage, onNavigate, mobileOpen = false, on
           {!collapsed && (
             <div className="flex-1 min-w-0">
               <p className="font-extrabold text-sm text-white leading-none tracking-tight">REMS</p>
-              <p className="text-[11px] text-slate-500 mt-0.5">Property Manager</p>
+              <p className="text-[11px] text-slate-400 mt-0.5">Property Manager</p>
             </div>
           )}
           {/* Desktop collapse button */}
           <button
             onClick={() => setCollapsed(v => !v)}
+            aria-label={collapsed ? (lang === 'ar' ? 'توسيع القائمة' : 'Expand sidebar') : (lang === 'ar' ? 'طيّ القائمة' : 'Collapse sidebar')}
             className="sidebar-chevron hidden lg:flex w-7 h-7 rounded-lg items-center justify-center text-slate-500 hover:text-white hover:bg-white/10 transition-all flex-shrink-0"
           >
             {collapsed ? <Icons.chevronRight size={14} /> : <Icons.chevronLeft size={14} />}
@@ -228,7 +229,7 @@ export default function Sidebar({ activePage, onNavigate, mobileOpen = false, on
             {!collapsed && (
               <div className="min-w-0">
                 <p className="text-xs font-bold text-white truncate leading-none">{displayName || (lang === 'ar' ? 'حسابي' : 'My account')}</p>
-                <p className="text-[11px] text-slate-500 mt-0.5">
+                <p className="text-[11px] text-slate-400 mt-0.5">
                   {lang === 'ar' ? 'مالك العقار' : 'Property Owner'}
                 </p>
               </div>

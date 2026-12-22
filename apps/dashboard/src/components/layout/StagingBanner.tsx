@@ -17,7 +17,7 @@ export default function StagingBanner({ user, onLogout }: Props) {
   const s = t.staging;
 
   const prodUrl = typeof window !== 'undefined'
-    ? window.location.origin + '/REMS/'
+    ? window.location.origin + window.location.pathname.replace(/(demo|staging)\/?$/, '')
     : '/REMS/';
 
   return (

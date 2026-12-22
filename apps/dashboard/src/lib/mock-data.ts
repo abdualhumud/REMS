@@ -6,7 +6,7 @@ export const OWNER = {
   id: 'owner-001',
   fullName: 'Abdulrahman Al-Rashidi',
   fullNameAr: 'عبدالرحمن الراشدي',
-  email: 'abdualhumud@elm.sa',
+  email: 'owner@example.com',
   currency: 'SAR',
   propertyCount: 4,
   crNumber: '1010234567',

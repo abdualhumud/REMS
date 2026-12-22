@@ -11,14 +11,17 @@ export default function DemoBanner() {
   const d = t.demo;
 
   // basePath-aware production URL
+  // Works on GitHub Pages (/REMS/demo/ → /REMS/) AND Vercel (/demo/ → /)
   const prodUrl = typeof window !== 'undefined'
-    ? window.location.origin + '/REMS/'
-    : '/REMS/';
+    ? window.location.origin + window.location.pathname.replace(/(demo|staging)\/?$/, '')
+    : '/';
 
   return (
     <div
+      role="region"
+      aria-label={lang === 'ar' ? 'بيئة تجريبية' : 'Demo environment'}
       dir={lang === 'ar' ? 'rtl' : 'ltr'}
-      className="flex items-center justify-between gap-3 px-5 py-2 bg-amber-500 text-white text-xs font-semibold flex-shrink-0"
+      className="flex items-center justify-between gap-3 px-5 py-2 bg-amber-300 text-amber-950 text-xs font-semibold flex-shrink-0"
       style={{ minHeight: 36 }}
     >
       {/* Left: icon + label */}
@@ -29,14 +32,14 @@ export default function DemoBanner() {
           <path d="M9 3h6M9 3v8L4.5 19A2 2 0 0 0 6.33 22h11.34a2 2 0 0 0 1.83-3L15 11V3" />
         </svg>
         <span className="font-extrabold tracking-wide">{d.badge}</span>
-        <span className="hidden sm:inline font-medium opacity-90">— {d.banner}</span>
-        <span className="hidden md:inline opacity-75">· {d.bannerSub}</span>
+        <span className="hidden sm:inline font-medium">— {d.banner}</span>
+        <span className="hidden md:inline">· {d.bannerSub}</span>
       </div>
 
       {/* Right: link to production */}
       <a
         href={prodUrl}
-        className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white/20 hover:bg-white/30 transition-colors whitespace-nowrap font-bold"
+        className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-950/10 hover:bg-amber-950/20 transition-colors whitespace-nowrap font-bold"
       >
         {d.tryProd}
       </a>

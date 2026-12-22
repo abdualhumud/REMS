@@ -206,6 +206,9 @@ function LeafletPinMap({ lat, lng, name, onCoordsChange, lang }: {
         link.id       = 'leaflet-css';
         link.rel      = 'stylesheet';
         link.href     = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+        // Subresource Integrity: a compromised CDN cannot inject code into the dashboard
+        link.integrity = 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=';
+        link.crossOrigin = 'anonymous';
         document.head.appendChild(link);
       }
       const existingScript = document.getElementById('leaflet-js') as HTMLScriptElement | null;
@@ -213,6 +216,8 @@ function LeafletPinMap({ lat, lng, name, onCoordsChange, lang }: {
         const script    = document.createElement('script');
         script.id       = 'leaflet-js';
         script.src      = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+        script.integrity = 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=';
+        script.crossOrigin = 'anonymous';
         script.onload   = onLoad;
         document.head.appendChild(script);
       } else if ((window as any).L) {
@@ -672,7 +677,8 @@ function NationalAddressField({
 function ShareUnitModal({ unit, onClose, onRequestPayment, lang }: {
   unit: Unit; onClose: () => void; onRequestPayment: () => void; lang: string;
 }) {
-  const shareUrl = `https://abdualhumud.github.io/REMS/unit/${unit.id}`;
+  // Host-agnostic (GitHub Pages /REMS/ or Vercel root). NOTE: there is no public unit page yet.
+  const shareUrl = `${typeof window !== 'undefined' ? window.location.origin + window.location.pathname.replace(/\/?(demo|staging)?\/?$/, '/') : ''}unit/${unit.id}`;
   const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?data=${encodeURIComponent(shareUrl)}&size=200x200&margin=10`;
   const [copied, setCopied] = useState(false);
 

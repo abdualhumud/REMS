@@ -61,11 +61,11 @@ export default function TopBar({ activePage, onNavigate, onMenuToggle, mobileMen
         </h2>
         <span className="hidden sm:flex items-center text-xs text-slate-400 gap-1.5">
           <span className="text-slate-200 dark:text-slate-600">/</span>
-          <span className="font-medium">{lang === 'ar' ? 'مارس 2026' : 'March 2026'}</span>
+          <span className="font-medium text-slate-500">{lang === 'ar' ? 'مارس 2026' : 'March 2026'}</span>
         </span>
         {/* Demo mode badge */}
         {isDemo && (
-          <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 text-[10px] font-extrabold tracking-widest border border-amber-200 ms-1">
+          <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-extrabold tracking-widest border border-amber-300 ms-1">
             {t.demo.badge}
           </span>
         )}

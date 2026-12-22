@@ -6,10 +6,12 @@ import {
   type LeadSource, type ValidationErrors,
 } from '@/lib/leads-service';
 
-const PROD_URL    = 'https://abdualhumud.github.io/REMS/';
-const STAGING_URL = 'https://abdualhumud.github.io/REMS/staging/';
-const DEMO_URL    = 'https://abdualhumud.github.io/REMS/demo/';
-const TERMS_URL   = 'https://abdualhumud.github.io/REMS/terms/';
+// Relative URLs: the landing lives at <base>/landing/, so these resolve correctly on GitHub Pages (/REMS/…)
+// AND on Vercel/custom domains (/…) — never hardcode a host.
+const PROD_URL    = '../';
+const STAGING_URL = '../staging/';
+const DEMO_URL    = '../demo/';
+const TERMS_URL   = '../terms/';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // CONTENT — Bilingual EN / AR
@@ -156,7 +158,7 @@ const T = {
         { label: 'About', href: '#about' },
         { label: 'Contact', href: '#contact' },
         { label: 'Terms of Service', href: TERMS_URL },
-        { label: 'Privacy Policy', href: '#' },
+        { label: 'Privacy Policy', href: TERMS_URL + '#s6' },
       ],
       copy: '© 2026 REMS Real Estate Management System. All rights reserved.',
     },
@@ -302,7 +304,7 @@ const T = {
         { label: 'من نحن', href: '#about' },
         { label: 'تواصل معنا', href: '#contact' },
         { label: 'الشروط والأحكام', href: TERMS_URL },
-        { label: 'سياسة الخصوصية', href: '#' },
+        { label: 'سياسة الخصوصية', href: TERMS_URL + '#s6' },
       ],
       copy: '© 2026 ريمز — نظام إدارة العقارات. جميع الحقوق محفوظة.',
     },
@@ -321,12 +323,12 @@ const PARTNER_LIST = [
   {
     name: 'Airbnb',
     logoUrl: 'https://logo.clearbit.com/airbnb.com',
-    fallbackBg: '#FF385C', fallbackFg: '#ffffff', fallbackText: 'A',
+    fallbackBg: '#D6264A', fallbackFg: '#ffffff', fallbackText: 'A',
   },
   {
     name: 'Gathern',
     logoUrl: 'https://logo.clearbit.com/gathern.co',
-    fallbackBg: '#00A651', fallbackFg: '#ffffff', fallbackText: 'G',
+    fallbackBg: '#00783A', fallbackFg: '#ffffff', fallbackText: 'G',
   },
   {
     name: 'Moyasar',
@@ -370,12 +372,12 @@ const TESTIMONIALS = [
     en: {
       quote: "SPL address verification solved every guest location complaint we ever had. Worth the subscription for that alone.",
       name: "Noura Al-Qahtani", role: "Real Estate Agent · Jeddah",
-      initials: "NQ", bg: '#059669',
+      initials: "NQ", bg: '#047857',
     },
     ar: {
       quote: "التحقق من العنوان الوطني SPL حلّ كل شكاوى مواقع الضيوف لدينا. يستحق الاشتراك لهذا وحده.",
       name: "نورة القحطاني", role: "وكيلة عقارية · جدة",
-      initials: "نق", bg: '#059669',
+      initials: "نق", bg: '#047857',
     },
   },
   {
@@ -1020,6 +1022,7 @@ export default function LandingPage() {
           NAVIGATION
       ═══════════════════════════════════════════════════════════════════ */}
       <nav
+        aria-label={isAr ? 'التنقل الرئيسي' : 'Main navigation'}
         className={`fixed top-0 inset-x-0 z-50 transition-all duration-300 ${scrolled ? 'nav-scrolled' : 'bg-slate-900/60 backdrop-blur-xl'} border-b border-white/5`}
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
@@ -1088,6 +1091,7 @@ export default function LandingPage() {
           </div>
         </div>
       </nav>
+      <main id="main">
 
       {/* ═══════════════════════════════════════════════════════════════════
           HERO — Split layout with dashboard preview
@@ -1152,7 +1156,7 @@ export default function LandingPage() {
                       style={{ fontSize:'clamp(1.4rem,2.5vw,1.9rem)', direction:'ltr', display:'inline-block' }}>
                       {s.n}
                     </div>
-                    <div className="text-slate-500 text-xs font-medium">{s.l}</div>
+                    <div className="text-slate-400 text-xs font-medium">{s.l}</div>
                   </div>
                 ))}
               </div>
@@ -1176,7 +1180,7 @@ export default function LandingPage() {
       ═══════════════════════════════════════════════════════════════════ */}
       <section className="py-16 bg-slate-950" style={{ borderTop:'1px solid rgba(255,255,255,0.04)' }}>
         <div className="max-w-5xl mx-auto px-4 sm:px-6">
-          <p className="text-center text-slate-600 text-xs font-bold uppercase tracking-[0.22em] mb-10">
+          <p className="text-center text-slate-400 text-xs font-bold uppercase tracking-[0.22em] mb-10">
             {t.partners.heading}
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3" style={{ direction:'ltr' }}>
@@ -1205,7 +1209,7 @@ export default function LandingPage() {
                   style={{ fontSize:'clamp(2rem,4vw,3rem)', direction:'ltr', color: s.accent }}>
                   {s.n}
                 </div>
-                <div className="text-slate-500 text-sm font-medium leading-snug max-w-[120px] mx-auto">{s.label}</div>
+                <div className="text-slate-400 text-sm font-medium leading-snug max-w-[120px] mx-auto">{s.label}</div>
               </div>
             ))}
           </div>
@@ -1238,7 +1242,7 @@ export default function LandingPage() {
             {t.features.cards.map((card, i) => {
               const c = colorMap[card.color];
               const accentColors: Record<string, string> = {
-                blue:'#2563eb', violet:'#7c3aed', emerald:'#059669',
+                blue:'#2563eb', violet:'#7c3aed', emerald:'#047857',
                 amber:'#d97706', red:'#dc2626', indigo:'#4f46e5',
               };
               const accent = accentColors[card.color] || '#2563eb';
@@ -1308,7 +1312,7 @@ export default function LandingPage() {
                     </div>
                     <div>
                       <div className="text-white font-semibold text-sm">{d.name}</div>
-                      <div className="text-slate-500 text-xs">{d.role}</div>
+                      <div className="text-slate-400 text-xs">{d.role}</div>
                     </div>
                   </div>
                 </div>
@@ -1431,7 +1435,7 @@ export default function LandingPage() {
 
                   <div className="p-8">
                     {/* Plan name */}
-                    <div className={`text-sm font-semibold mb-1 ${isPop ? 'text-blue-200' : 'text-slate-400'}`}>{plan.desc}</div>
+                    <div className={`text-sm font-semibold mb-1 ${isPop ? 'text-blue-200' : 'text-slate-500'}`}>{plan.desc}</div>
                     <div className={`text-2xl font-black mb-5 ${isPop ? 'text-white' : 'text-slate-900'}`}>{plan.name}</div>
 
                     {/* Price */}
@@ -1439,7 +1443,7 @@ export default function LandingPage() {
                       <span className={`font-black leading-none ${isPop ? 'text-white' : 'text-slate-900'}`} style={{ fontSize: 'clamp(1.8rem, 3vw, 2.5rem)' }}>
                         {plan.price}
                       </span>
-                      <span className={`pb-1 text-sm ${isPop ? 'text-blue-200' : 'text-slate-400'}`}>
+                      <span className={`pb-1 text-sm ${isPop ? 'text-blue-200' : 'text-slate-500'}`}>
                         {t.pricing.sar}{t.pricing.mo}
                       </span>
                     </div>
@@ -1582,6 +1586,8 @@ export default function LandingPage() {
         </div>
       </section>
 
+      </main>
+
       {/* ═══════════════════════════════════════════════════════════════════
           FOOTER
       ═══════════════════════════════════════════════════════════════════ */}
@@ -1598,12 +1604,12 @@ export default function LandingPage() {
               </div>
               <div>
                 <div className="text-white font-black text-lg leading-none">{t.nav.logo}</div>
-                <div className="text-slate-500 text-xs mt-0.5">{t.footer.tagline}</div>
+                <div className="text-slate-400 text-xs mt-0.5">{t.footer.tagline}</div>
               </div>
             </div>
 
             {/* Links */}
-            <nav className="flex flex-wrap justify-center gap-x-6 gap-y-2">
+            <nav aria-label={isAr ? 'روابط التذييل' : 'Footer links'} className="flex flex-wrap justify-center gap-x-6 gap-y-2">
               {t.footer.links.map((link, i) =>
                 link.href === '#contact' ? (
                   <button
@@ -1628,11 +1634,11 @@ export default function LandingPage() {
 
           {/* Divider */}
           <div className="border-t border-white/5 pt-8 flex flex-col sm:flex-row items-center justify-between gap-4">
-            <p className="text-slate-500 text-xs text-center sm:text-start">{t.footer.copy}</p>
+            <p className="text-slate-400 text-xs text-center sm:text-start">{t.footer.copy}</p>
             {/* "Back to top" */}
             <button
               onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-              className="text-slate-500 hover:text-white text-xs flex items-center gap-1.5 transition-colors"
+              className="text-slate-400 hover:text-white text-xs flex items-center gap-1.5 transition-colors"
             >
               ↑ &nbsp;{isAr ? 'العودة للأعلى' : 'Back to top'}
             </button>

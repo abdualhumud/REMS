@@ -7,10 +7,9 @@ on:
     paths:
       - 'apps/dashboard/**'
 
+# Least privilege: the job only pushes the built site to the gh-pages branch with GITHUB_TOKEN.
 permissions:
   contents: write
-  pages: write
-  id-token: write
 
 jobs:
   build-and-deploy:

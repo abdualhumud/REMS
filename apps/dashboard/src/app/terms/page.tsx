@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 
-const LANDING_URL = 'https://abdualhumud.github.io/REMS/landing/';
+const LANDING_URL = '../landing/';   // relative → works on any host/basePath
 
 // ═══════════════════════════════════════════════════════════════════════════
 // CONTENT — Bilingual EN / AR  (Saudi SaaS / PropTech Compliant)
@@ -612,7 +612,7 @@ export default function TermsPage() {
       `}</style>
 
       {/* ── Navigation ─────────────────────────────────────────────────── */}
-      <nav className="sticky top-0 z-50 nav-glass">
+      <nav aria-label="Main navigation" className="sticky top-0 z-50 nav-glass">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
 
           {/* Back */}
@@ -694,13 +694,13 @@ export default function TermsPage() {
           <aside className="hidden lg:block">
             <div className="sticky top-24">
               <div className="glass-card rounded-2xl p-4">
-                <h3
+                <h2
                   className="text-xs font-bold uppercase tracking-[0.15em] mb-4"
                   style={{ color: '#C9A96E' }}
                 >
                   {t.toc}
-                </h3>
-                <nav className="space-y-0.5">
+                </h2>
+                <nav aria-label="Table of contents" className="space-y-0.5">
                   {t.sections.map((sec) => (
                     <a
                       key={sec.id}

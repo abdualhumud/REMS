@@ -415,3 +415,25 @@ html.dark .viewport-mobile-panel { border-color: #334155; }
   overflow: hidden;
   flex-shrink: 0;
 }
+
+
+/* ═══ Accessibility — WCAG AA text contrast (audited with axe-core) ═══════════
+   Secondary text utilities used all over the dashboard are too light on WHITE
+   surfaces in light mode. Darken them there; keep the lighter greys on the dark
+   surfaces (sidebar, code panels, landing hero) where they already pass. */
+html:not(.dark) main .text-slate-400,
+html:not(.dark) main .text-slate-300,
+html:not(.dark) .card .text-slate-400,
+html:not(.dark) .card .text-slate-300 { color: #64748b; }          /* slate-500: 4.76:1 on white */
+html:not(.dark) main .text-emerald-600,
+html:not(.dark) .card .text-emerald-600 { color: #047857; }        /* emerald-700: 5.5:1 on white */
+html:not(.dark) main :is(.bg-slate-950,.bg-slate-900,.bg-slate-800,.bg-gray-900) .text-slate-400,
+html:not(.dark) main :is(.bg-slate-950,.bg-slate-900,.bg-slate-800,.bg-gray-900) .text-slate-300,
+html:not(.dark) main :is(.bg-slate-950,.bg-slate-900,.bg-slate-800,.bg-gray-900) .text-slate-500 { color: #94a3b8; }
+html:not(.dark) aside .text-slate-500 { color: #94a3b8; }           /* sidebar is a dark surface */
+html.dark main .text-blue-600,
+html.dark .card .text-blue-600 { color: #60a5fa; }
+html.dark main .text-emerald-600,
+html.dark .card .text-emerald-600 { color: #34d399; }
+html.dark main .text-amber-700,
+html.dark .card .text-amber-700 { color: #fbbf24; }

@@ -123,7 +123,7 @@ interface TeamMember {
 }
 
 const INITIAL_TEAM: TeamMember[] = [
-  { id: 't1', name: 'Abdulrahman Al-Rashidi', email: 'abdualhumud@elm.sa',    role: 'Owner',         avatar: 'A' },
+  { id: 't1', name: 'Abdulrahman Al-Rashidi', email: 'owner@example.com',    role: 'Owner',         avatar: 'A' },
   { id: 't2', name: 'Layla Al-Harbi',          email: 'layla@rems.sa',         role: 'Manager',       avatar: 'L' },
   { id: 't3', name: 'Saleh Al-Qahtani',         email: 'saleh@rems.sa',         role: 'Cleaning Staff',avatar: 'S' },
   { id: 't4', name: 'Nora Al-Shammari',         email: 'nora@rems.sa',          role: 'Cleaning Staff',avatar: 'N' },

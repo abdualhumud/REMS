@@ -369,10 +369,11 @@ export default function OnboardingPage({
 
   /* ── Shared shell ──────────────────────────────────────────────────────── */
   return (
-    <div
+    <main
       className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-800 flex items-center justify-center p-6"
       dir={lang === 'ar' ? 'rtl' : 'ltr'}
     >
+      <h1 className="sr-only">{lang === 'ar' ? 'إعداد الحساب' : 'Account setup'}</h1>
       <div className="absolute top-0 start-0 w-96 h-96 bg-blue-600/10 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute bottom-0 end-0 w-80 h-80 bg-violet-600/10 rounded-full blur-3xl pointer-events-none" />
 
@@ -578,7 +579,7 @@ export default function OnboardingPage({
                           onClick={() => { setBusinessType(bt.key); setCrOk(false); }}
                           className={`flex items-center gap-2.5 p-3.5 rounded-xl border-2 text-sm font-semibold transition-all text-start
                             ${businessType === bt.key
-                              ? 'border-blue-500 bg-blue-50 text-blue-700'
+                              ? 'border-blue-500 bg-blue-50 text-blue-700 dark:text-blue-300'
                               : 'border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-50'}`}
                         >
                           <span className={businessType === bt.key ? 'text-blue-600' : 'text-slate-400'}>{bt.icon}</span>
@@ -632,7 +633,7 @@ export default function OnboardingPage({
                   <div>
                     <label className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
                       {o.vatNumber}
-                      <span className="text-[10px] font-semibold text-slate-400 normal-case tracking-normal bg-slate-100 px-1.5 py-0.5 rounded-full">
+                      <span className="text-[10px] font-semibold text-slate-600 dark:!text-slate-200 normal-case tracking-normal bg-slate-100 dark:bg-slate-700 px-1.5 py-0.5 rounded-full">
                         {o.vatOptionalBadge ?? 'Optional'}
                       </span>
                     </label>
@@ -644,7 +645,7 @@ export default function OnboardingPage({
                   <div>
                     <label className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
                       {o.natAddress}
-                      <span className="text-[10px] font-semibold text-slate-400 normal-case tracking-normal bg-slate-100 px-1.5 py-0.5 rounded-full">
+                      <span className="text-[10px] font-semibold text-slate-600 dark:!text-slate-200 normal-case tracking-normal bg-slate-100 dark:bg-slate-700 px-1.5 py-0.5 rounded-full">
                         {o.vatOptionalBadge ?? 'Optional'}
                       </span>
                     </label>
@@ -1111,6 +1112,6 @@ export default function OnboardingPage({
           </>
         )}
       </div>
-    </div>
+    </main>
   );
 }
